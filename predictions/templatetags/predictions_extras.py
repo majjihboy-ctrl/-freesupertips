@@ -114,20 +114,3 @@ def canonical_url(context):
     ?day=/?market=/tracking parameters don't each become their own page."""
     request = context.get("request")
     return request.build_absolute_uri(request.path) if request else ""
-
-
-# BigCat's banner script loads synchronously and renders the same creative
-# wherever it is placed, so we include it once per page and leave any further
-# BigCat slots empty (the Mozzart slots are separate and unaffected).
-_BIGCAT_VARIANTS = {"banner", "top", "mid", "button", "sidebar"}
-
-
-@register.simple_tag(takes_context=True)
-def aff_variant(context, variant):
-    request = context.get("request")
-    if variant not in _BIGCAT_VARIANTS or request is None:
-        return variant
-    if getattr(request, "_bigcat_rendered", False):
-        return ""
-    request._bigcat_rendered = True
-    return variant

@@ -1,21 +1,8 @@
 {# Affiliate banners – EaglePredict-style popping frames #}
-{# BigCat Partners (JS) + Mozzart static Multibonus banner #}
-{% load static predictions_extras %}
-{% aff_variant variant as v %}
+{# Mozzart static Multibonus banners #}
+{% load static %}
 
-{% if v == "banner" or v == "top" %}
-<div class="aff-frame aff-frame--banner aff-pop">
-    <div class="aff-frame__glow"></div>
-    <div class="aff-frame__inner">
-        <span class="aff-frame__tag">Ad</span>
-        <div class="aff-slot">
-            <script type="text/javascript"
-                    src="https://js.bigcatpartners.com/javascript.php?prefix=yhmiE0nN3KvCP9GC20JVYmNd7ZgqdRLk&amp;media=227&amp;campaign=1"></script>
-        </div>
-    </div>
-</div>
-
-{% elif v == "mozzart" or v == "mozzart-top" %}
+{% if variant == "mozzart" or variant == "mozzart-top" %}
 {# Mozzart Multibonus 1,000% static banner #}
 <div class="aff-frame aff-frame--banner aff-pop">
     <div class="aff-frame__glow"></div>
@@ -39,19 +26,7 @@
     </div>
 </div>
 
-{% elif v == "button" or v == "mid" %}
-<div class="aff-frame aff-frame--mid aff-pop">
-    <div class="aff-frame__glow"></div>
-    <div class="aff-frame__inner">
-        <span class="aff-frame__tag">Ad</span>
-        <div class="aff-slot">
-            <script type="text/javascript"
-                    src="https://js.bigcatpartners.com/javascript.php?prefix=yhmiE0nN3KvCP9GC20JVYmNd7ZgqdRLk&amp;media=227&amp;campaign=1"></script>
-        </div>
-    </div>
-</div>
-
-{% elif v == "mozzart-mid" %}
+{% elif variant == "mozzart-mid" %}
 {# Mozzart mid-content placement #}
 <div class="aff-frame aff-frame--mid aff-pop">
     <div class="aff-frame__glow"></div>
@@ -75,20 +50,7 @@
     </div>
 </div>
 
-{% elif v == "sidebar" %}
-<div class="aff-frame aff-frame--sidebar aff-pop">
-    <div class="aff-frame__glow"></div>
-    <div class="aff-frame__inner">
-        <span class="aff-frame__tag">Ad</span>
-        <div class="aff-slot">
-            <script type="text/javascript"
-                    src="https://js.bigcatpartners.com/javascript.php?prefix=yhmiE0nN3KvCP9GC20JVYmNd7ZgqdRLk&amp;media=227&amp;campaign=1"></script>
-        </div>
-        <p class="aff-legal">18+ · Gamble responsibly</p>
-    </div>
-</div>
-
-{% elif v == "mozzart-sidebar" %}
+{% elif variant == "mozzart-sidebar" %}
 {# Mozzart sidebar placement #}
 <div class="aff-frame aff-frame--sidebar aff-pop">
     <div class="aff-frame__glow"></div>
@@ -112,13 +74,8 @@
     </div>
 </div>
 
-{% elif v == "footer" %}
+{% elif variant == "footer" %}
 <div class="aff-footer">
-    <a href="https://record.bigcatpartners.com/_yhmiE0nN3KvCP9GC20JVYmNd7ZgqdRLk/1/"
-       target="_blank" rel="nofollow sponsored noopener">
-        Sponsored · Claim your betting offer
-    </a>
-    ·
     <a href="https://record.mozzartaffiliates.com/_tmfJx4j5s0VPLtADCBD7VGNd7ZgqdRLk/1/"
        target="_blank" rel="nofollow sponsored noopener">
         Mozzart Multibonus 1,000%

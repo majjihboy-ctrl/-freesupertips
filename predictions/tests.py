@@ -234,6 +234,8 @@ class SeoMetaTests(TestCase):
         self.assertRegex(html, r'property="og:url" content="https?://[^"?]+"')
         self.assertNotIn("Matchday Pro", html)
 
-    def test_bigcat_script_is_included_at_most_once(self):
-        html = self.client.get("/").content.decode()
-        self.assertLessEqual(html.count("js.bigcatpartners.com/javascript.php"), 1)
+    def test_no_pepeta_or_bigcat_links_or_banners(self):
+        for url in ("/", "/accumulator/", "/results/"):
+            html = self.client.get(url).content.decode().lower()
+            self.assertNotIn("pepeta", html, url)
+            self.assertNotIn("bigcatpartners", html, url)
