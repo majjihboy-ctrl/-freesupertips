@@ -114,3 +114,16 @@ def canonical_url(context):
     ?day=/?market=/tracking parameters don't each become their own page."""
     request = context.get("request")
     return request.build_absolute_uri(request.path) if request else ""
+
+
+# Affiliate tracking links live in one place so a link change is a one-line edit.
+AFFILIATE_LINKS = {
+    "22bet": "https://che.fluxbrox.com/redirect.aspx?pid=194768&bid=1490&lpid=36",
+    # 1x1 hidden impression pixel the 22Bet network asks to ship with its link
+    "22bet_pixel": "https://che.fluxbrox.com/renderImage.aspx?pid=194768&bid=1490",
+}
+
+
+@register.simple_tag
+def aff_url(name):
+    return AFFILIATE_LINKS[name]

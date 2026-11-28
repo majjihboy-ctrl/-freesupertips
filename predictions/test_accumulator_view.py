@@ -57,6 +57,8 @@ class AccumulatorViewTests(TestCase):
             self.assertTrue(all(float(leg["odds"]) <= 1.4 for leg in mb["legs"]))
             self.assertTrue(4.0 <= mb["combined_odds"] <= 5.0)
         self.assertContains(response, "Multibet #1")
+        self.assertContains(response, "Place on 22Bet")
+        self.assertContains(response, "Place on Mozzart")
 
     def test_every_tab_obeys_the_rules_and_single_market_tabs_stay_pure(self):
         expected_market = {"1x2": "match_result", "gg": "btts", "goals": "over_under",

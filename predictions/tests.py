@@ -239,3 +239,15 @@ class SeoMetaTests(TestCase):
             html = self.client.get(url).content.decode().lower()
             self.assertNotIn("pepeta", html, url)
             self.assertNotIn("bigcatpartners", html, url)
+
+
+class TwentyTwoBetTests(TestCase):
+    def test_22bet_links_are_on_home_accumulator_and_footer(self):
+        for url in ("/", "/accumulator/"):
+            html = self.client.get(url).content.decode()
+            self.assertIn("che.fluxbrox.com/redirect.aspx?pid=194768&amp;bid=1490&amp;lpid=36", html, url)
+            self.assertIn("Mozzart", html, url)
+        footer = self.client.get("/results/").content.decode()
+        self.assertIn("22Bet", footer)
+        self.assertIn("renderImage.aspx?pid=194768&amp;bid=1490", footer)
+        self.assertNotIn("pepeta", footer.lower())

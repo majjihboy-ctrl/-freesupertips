@@ -1,6 +1,6 @@
 {# Affiliate banners – EaglePredict-style popping frames #}
 {# Mozzart static Multibonus banners #}
-{% load static %}
+{% load static predictions_extras %}
 
 {% if variant == "mozzart" or variant == "mozzart-top" %}
 {# Mozzart Multibonus 1,000% static banner #}
@@ -80,5 +80,11 @@
        target="_blank" rel="nofollow sponsored noopener">
         Mozzart Multibonus 1,000%
     </a>
+    ·
+    <a href="{% aff_url '22bet' %}"
+       target="_blank" rel="nofollow sponsored noopener">
+        22Bet — claim your welcome offer
+    </a>
+    <img src="{% aff_url '22bet_pixel' %}" alt="" width="1" height="1" style="display:none" loading="lazy">
 </div>
 {% endif %}
