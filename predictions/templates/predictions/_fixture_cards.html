@@ -34,6 +34,7 @@
         <span class="fx-name">{{ match.away_team }}</span>
       </div>
     </a>
+    {% if conf %}<div class="fx-bar" aria-hidden="true"><span style="width:{{ conf|floatformat:0 }}%"></span></div>{% endif %}
     <div class="fx-footer">
       <div class="fx-pick-block">
         <span class="fx-chip {% if tip_type == 'vip' %}fx-chip-vip{% endif %}">{{ label|short_pick }}</span>
@@ -91,6 +92,7 @@
         <span class="fx-name">{{ match.away_team }}</span>
       </div>
     </a>
+    {% if conf %}<div class="fx-bar" aria-hidden="true"><span style="width:{{ conf|floatformat:0 }}%"></span></div>{% endif %}
     <div class="fx-footer">
       <div class="fx-pick-block">
         <span class="fx-chip {% if tip_type == 'vip' %}fx-chip-vip{% endif %}">{{ label|short_pick }}</span>

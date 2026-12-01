@@ -251,3 +251,18 @@ class TwentyTwoBetTests(TestCase):
         self.assertIn("22Bet", footer)
         self.assertIn("renderImage.aspx?pid=194768&amp;bid=1490", footer)
         self.assertNotIn("pepeta", footer.lower())
+
+
+class DesignUpgradeTests(TestCase):
+    def test_upgrade_stylesheet_is_linked_after_the_base_styles(self):
+        html = self.client.get("/").content.decode()
+        self.assertIn("predictions/upgrade.css", html)
+        self.assertLess(html.index("predictions/theme.css"), html.index("predictions/upgrade.css"))
+
+    def test_stylesheet_file_exists_and_covers_both_themes(self):
+        from pathlib import Path
+        css = (Path(__file__).parent / "static" / "predictions" / "upgrade.css").read_text()
+        self.assertIn('[data-theme="light"]', css)
+        self.assertIn('[data-theme="dark"]', css)
+        self.assertIn(".fx-bar", css)
+        self.assertIn("prefers-reduced-motion", css)
