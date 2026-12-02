@@ -1,0 +1,28 @@
+{% extends "predictions/base.html" %}
+{% block title %}How MatchPro tips work — probabilities, odds and results{% endblock %}
+{% block meta_desc %}What win probability, fair odds and the Value badge mean on MatchPro, where the numbers come from, and how every tip is graded.{% endblock %}
+
+{% block content %}
+<div class="calls how-page">
+  <h1 class="calls-title">How MatchPro tips work</h1>
+  <p class="calls-sub">No guarantees, no secret system. Here is exactly what each number on the site means.</p>
+
+  <h2>Win probability</h2>
+  <p>The model's estimated chance, in percent, that the pick wins. 70% means the model expects that pick to win about 7 times out of 10 over many similar matches. It is an estimate from a statistical model, not a promise, and any single tip can lose.</p>
+
+  <h2>Where the numbers come from</h2>
+  <p>Match probabilities are imported daily from the machine-learning model of Bzzoiro Sports Data. We store each pick before kick-off and grade it automatically from the final score.</p>
+
+  <h2>Fair odds vs market odds</h2>
+  <p><strong>Fair odds</strong> are simply 100 divided by the win probability: the price at which the pick would break even if the model were right. They are not a bookmaker's price. <strong>Market odds</strong> are the consensus bookmaker price we fetch for the same selection when it is available. Your bookmaker's price will differ, so always check it before you bet.</p>
+
+  <h2>The Value badge</h2>
+  <p>The badge appears only when we have a real market price and the expected edge, <em>win probability × market odds − 1</em>, is at least {{ value_min_edge|floatformat:0 }}%. A pick at 89% probability and odds of 1.13 has almost no edge, so it gets no badge. Most days only a few tips qualify. Many have no badge at all, and that is intended.</p>
+
+  <h2>Hit rate and what it does not tell you</h2>
+  <p>{% if record.total %}In the last {{ record.days }} days, {{ record.hits }} of {{ record.total }} graded tips won ({{ record.hit_rate }}%).{% else %}We publish every graded tip on the results page.{% endif %} Hit rate alone does not show profit: a run of 1.15-odds picks can win often and still lose money. We show hit rate by market on the <a href="{% url 'results' %}">results page</a> so you can see where the model is stronger or weaker.</p>
+
+  <h2>Risk</h2>
+  <p>Betting carries risk and you can lose money. Only stake what you can afford to lose, and 18+ only. If gambling is a problem for you or someone you know, stop and seek help.</p>
+</div>
+{% endblock %}

@@ -1,4 +1,7 @@
 from django import template
+from django.urls import reverse
+import hashlib
+import unicodedata
 from django.templatetags.static import static as _static
 import re
 
@@ -63,7 +66,7 @@ def team_logo_url(team):
     ext = getattr(team, "external_id", None)
     if not ext:
         return ""
-    return f"https://sports.bzzoiro.com/img/team/{ext}/?bg=transparent"
+    return reverse("team_logo", args=[ext]) if str(ext).isdigit() else ""
 
 
 @register.filter
@@ -73,7 +76,49 @@ def league_logo_url(league):
     ext = getattr(league, "external_id", None)
     if not ext:
         return ""
-    return f"https://sports.bzzoiro.com/img/league/{ext}/?bg=transparent"
+    return reverse("league_logo", args=[ext]) if str(ext).isdigit() else ""
+
+
+_GENERIC_WORDS = {"fc", "cf", "sc", "afc", "ac", "cd", "fk", "sk", "club", "the", "de", "la", "el", "real"}
+
+
+def _ascii(text):
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+
+
+@register.filter
+def team_initials(team):
+    """Three-letter badge text built from the team NAME so that look-alike
+    clubs do not collide (Daegu FC -> DAE, Dundee FC -> DUN, Man United -> MUN,
+    Man City -> MCI). Used only when no crest image is available."""
+    name = _ascii(str(getattr(team, "name", team) or "")).strip()
+    words = [w for w in name.replace("-", " ").split() if w]
+    core = [w for w in words if w.lower().strip(".") not in _GENERIC_WORDS] or words
+    if not core:
+        return "?"
+    if len(core) == 1:
+        return core[0][:3].upper()
+    return (core[0][0] + core[-1][:2]).upper()
+
+
+@register.filter
+def team_color(team):
+    """A stable badge colour per team. The stored default colour is shared by
+    most clubs, so derive one from the name unless a custom colour was set."""
+    stored = getattr(team, "crest_color", "") or ""
+    if stored and stored.lower() != "#1a3a5c":
+        return stored
+    digest = hashlib.md5(str(getattr(team, "name", team)).encode()).digest()
+    hue = digest[0] * 360 // 256
+    return f"hsl({hue}, 38%, 32%)"
+
+
+@register.filter
+def pct(value):
+    try:
+        return f"{float(value):.0f}"
+    except (TypeError, ValueError):
+        return ""
 
 
 @register.filter

@@ -4,10 +4,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover">
-    <meta name="description" content="{% block meta_desc %}Expert football predictions, free tips, VIP accumulators, and data-driven betting analysis.{% endblock %}">
-    <meta name="keywords" content="football predictions, betting tips, soccer tips, accumulator, over 2.5, btts">
+    <meta name="description" content="{% block meta_desc %}Football tips from a probability model, priced against bookmaker odds, with every result graded in public.{% endblock %}">
     <meta property="og:title" content="{% block og_title %}MatchPro{% endblock %}">
-    <meta property="og:description" content="{% block og_desc %}Professional football predictions and betting tips.{% endblock %}">
+    <meta property="og:description" content="{% block og_desc %}Football tips with model probabilities, odds and a public record.{% endblock %}">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="MatchPro">
     <meta property="og:url" content="{% canonical_url %}">
@@ -18,7 +17,7 @@
     <link rel="canonical" href="{% canonical_url %}">
     <link rel="manifest" href="{% url 'web_manifest' %}">
     <meta name="theme-color" content="#0f5132" id="theme-color-meta">
-    <title>{% block title %}MatchPro — Football Predictions & Tips{% endblock %}</title>
+    <title>{% block title %}MatchPro — Football tips with a public record{% endblock %}</title>
     <link rel="stylesheet" href="{% static 'predictions/styles.css' %}">
     <link rel="stylesheet" href="{% static 'predictions/theme.css' %}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -52,8 +51,8 @@
         </a>
 
         <nav class="header-nav" aria-label="Main">
-            <a href="{% url 'home' %}" class="{% if request.resolver_match.url_name == 'home' %}active{% endif %}">Home</a>
-            <a href="{% url 'calls' %}" class="{% if request.resolver_match.url_name == 'calls' %}active{% endif %}">Predictions</a>
+            <a href="{% url 'home' %}" class="{% if request.resolver_match.url_name == 'home' %}active{% endif %}">Tips</a>
+            <a href="{% url 'calls' %}" class="{% if request.resolver_match.url_name == 'calls' %}active{% endif %}">Top picks</a>
             <a href="{% url 'results' %}" class="{% if request.resolver_match.url_name == 'results' %}active{% endif %}">Results</a>
             <a href="{% url 'accumulator' %}" class="{% if request.resolver_match.url_name == 'accumulator' %}active{% endif %}">Acca</a>
             {% if not user.is_authenticated or not user.profile.is_vip_active and not user.is_staff %}
@@ -83,10 +82,10 @@
     </div>
 
     <nav id="mobile-nav" class="mobile-nav">
-        <a href="{% url 'home' %}">Home</a>
-        <a href="{% url 'calls' %}">Predictions</a>
+        <a href="{% url 'home' %}">Tips</a>
+        <a href="{% url 'calls' %}">Top picks</a>
         <a href="{% url 'results' %}">Results</a>
-        <a href="{% url 'accumulator' %}">Accumulator</a>
+        <a href="{% url 'accumulator' %}">Acca</a>
         {% if not user.is_authenticated or not user.profile.is_vip_active and not user.is_staff %}
             <a href="{% url 'upgrade' %}" class="vip-link">Upgrade to VIP</a>
         {% endif %}
@@ -142,11 +141,11 @@
 <nav class="mobile-cta-bar" aria-label="Primary">
     <a href="{% url 'home' %}" class="mobile-tab {% if request.resolver_match.url_name == 'home' %}active{% endif %}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9a1 1 0 0 0 1 1H10v-5.5h4V20h3.5a1 1 0 0 0 1-1v-9"/></svg>
-        Home
-    </a>
-    <a href="{% url 'tips_list' 'free' %}" class="mobile-tab {% if request.resolver_match.url_name == 'tips_list' %}active{% endif %}">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.9 6.3.8-4.7 4.4 1.2 6.3L12 17.3l-5.5 3.1 1.2-6.3-4.7-4.4 6.3-.8L12 3Z"/></svg>
         Tips
+    </a>
+    <a href="{% url 'calls' %}" class="mobile-tab {% if request.resolver_match.url_name == 'calls' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.9 6.3.8-4.7 4.4 1.2 6.3L12 17.3l-5.5 3.1 1.2-6.3-4.7-4.4 6.3-.8L12 3Z"/></svg>
+        Top picks
     </a>
     <a href="{% url 'accumulator' %}" class="mobile-tab mobile-tab-accent {% if request.resolver_match.url_name == 'accumulator' %}active{% endif %}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 4 8 4-8 4-8-4 8-4Z"/><path d="m4 12 8 4 8-4"/><path d="m4 16 8 4 8-4"/></svg>
@@ -154,7 +153,7 @@
     </a>
     <a href="{% url 'results' %}" class="mobile-tab {% if request.resolver_match.url_name == 'results' %}active{% endif %}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M12 20V4M20 20v-7"/></svg>
-        Stats
+        Results
     </a>
     {% if user.is_authenticated %}
     <a href="{% url 'profile' %}" class="mobile-tab {% if request.resolver_match.url_name == 'profile' %}active{% endif %}">
@@ -170,8 +169,10 @@
 </nav>
 
 <footer class="site-footer">
+    {# Text-only strip; also carries the 22Bet tracking pixel, so it stays. The image banners are limited to the top of the page. #}
     {% include "predictions/_affiliate.html" with variant="footer" %}
-    <p>MatchPro — Data-driven football predictions &amp; betting tips.</p>
+    <p>MatchPro — football tips with a public record. <a href="{% url 'how_it_works' %}">How it works</a> · <a href="{% url 'results' %}">Results</a></p>
+    <p class="fine-print">18+ only. Probabilities are model estimates, not guarantees. Betting carries risk: gamble responsibly.</p>
 </footer>
 
 <div id="page-loader">

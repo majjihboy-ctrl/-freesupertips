@@ -5,6 +5,7 @@
 {% block content %}
 <div class="page-title">{{ tip_type|capfirst }} Football Prediction — {{ active_date|date:"D, M jS, Y" }}</div>
 
+<p class="tz-note">Kick-off times in {{ tz_label }}</p>
 <div class="day-tabs-wrap">
     <div class="day-tabs" role="tablist" aria-label="Filter tips by day">
         {% for tab in day_tabs %}

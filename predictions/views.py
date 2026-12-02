@@ -26,7 +26,9 @@ from datetime import datetime, timedelta
 from django_ratelimit.decorators import ratelimit
 
 from .models import Prediction, Profile, Match, VIPCode
-from .market_picks import extract_market_candidates
+from .market_picks import extract_market_candidates, edge_percent, VALUE_MIN_EDGE
+from .market_data import market_odds_for_leg
+from .league_order import league_sort_key, league_priority, TICKER_MAX_PRIORITY
 from .multibets import (
     COUNT as MULTIBET_COUNT,
 )
@@ -324,11 +326,17 @@ def home(request):
     # Only matches that have actually kicked off recently: a stale or wrongly
     # flagged "live" row must never be pinned to the top of the page.
     now = timezone.now()
-    data["live_matches"] = Match.objects.filter(
+    live_qs = Match.objects.filter(
         status="live",
         kickoff__lte=now,
-        kickoff__gte=now - timedelta(hours=4),
-    ).select_related("home_team", "away_team").order_by("-kickoff")[:10]
+        kickoff__gte=now - LIVE_WINDOW,
+    ).select_related("league", "home_team", "away_team").order_by("-kickoff")[:30]
+    # The ticker headlines top competitions only; a lower-league cup tie is not
+    # the first thing a visitor should see.
+    data["live_matches"] = [m for m in live_qs if league_priority(m.league) <= TICKER_MAX_PRIORITY][:4]
+
+    data["top_picks"] = _top_picks(data["fixtures"])
+    data["record"] = _record_summary(30)
 
     data["banker"] = (
         Prediction.objects.filter(
@@ -391,6 +399,108 @@ def _market_pick_for(prediction, market_type):
     return (label, probability, odds)
 
 
+LIVE_WINDOW = timedelta(hours=4)
+
+
+def _tip_state(match, now):
+    """open = not started and still schedulable; live; finished; started (kick-off
+    has passed but we have no live/final status)."""
+    if match.status == "finished":
+        return "finished"
+    if match.status == "live" and match.kickoff <= now <= match.kickoff + LIVE_WINDOW:
+        return "live"
+    if match.status == "scheduled" and match.kickoff > now:
+        return "open"
+    return "started"
+
+
+def _best_tip(match, tips):
+    """Value first: a tip whose model probability beats the bookmaker price by
+    VALUE_MIN_EDGE or more outranks a merely likely one (the likeliest market is
+    usually a 1.10 Over 1.5 that nobody needs a tipster for). Otherwise the most
+    probable tip wins."""
+    def key(t):
+        price = market_odds_for_leg(match.market_odds, t.market_type, t.prediction)
+        edge = edge_percent(t.confidence, price)
+        is_value = edge is not None and edge >= VALUE_MIN_EDGE
+        return (1 if is_value else 0, edge if is_value else 0.0, t.confidence or 0, t.created_at)
+    return max(tips, key=key)
+
+
+def _annotate_fixture(f, now):
+    """Adds display fields: probability, fair vs market odds, real edge, state."""
+    match, tip = f["match"], f["top_tip"]
+    override = f.get("market_override")
+    if override:
+        label, conf, mtype = override["label"], override.get("probability"), _MARKET_TYPE_BY_PARAM.get(f.get("market_param"), "")
+    else:
+        label, conf, mtype = tip.prediction, tip.confidence, tip.market_type
+    fair = round(100 / conf, 2) if conf else None
+    price = market_odds_for_leg(match.market_odds, mtype, label) if mtype else None
+    edge = edge_percent(conf, price)
+    state = _tip_state(match, now)
+    f.update({
+        "label": label, "conf": conf, "market_type": mtype, "fair_odds": fair,
+        "price": price, "edge": edge,
+        "is_value": edge is not None and edge >= VALUE_MIN_EDGE,
+        "state": state, "can_bet": state == "open",
+        "hit": None,
+    })
+    if state == "finished" and not override and match.home_score is not None and match.away_score is not None:
+        _, f["hit"] = _grade_prediction(tip, match.home_score, match.away_score)
+    return f
+
+
+_MARKET_TYPE_BY_PARAM = {
+    "match_result": "match_result", "btts": "btts", "over_under": "over_under",
+    "corners": "corners", "draw_no_bet": "draw_no_bet", "score": "score",
+}
+
+
+def _top_picks(fixtures, limit=5, per_market=2):
+    """Best upcoming picks for the hero block: real value first, then
+    probability; at most `per_market` of one market so the list is not five
+    identical Over 1.5s."""
+    pool = [f for f in fixtures if f["can_bet"] and f.get("conf") and f["conf"] >= 60]
+    pool.sort(key=lambda f: (not f["is_value"], -(f["edge"] or 0), -f["conf"], f["match"].kickoff))
+    picked, seen = [], Counter()
+    for f in pool:
+        if seen[f["market_type"]] >= per_market:
+            continue
+        picked.append(f)
+        seen[f["market_type"]] += 1
+        if len(picked) == limit:
+            break
+    return picked
+
+
+def _record_summary(days=30):
+    """Public hit rate over the last `days`, same grading as the Results page."""
+    key = f"record_summary_v1_{days}"
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    since = timezone.now() - timedelta(days=days)
+    rows = (
+        Prediction.objects.filter(
+            source="bzzoiro", match__status="finished", match__kickoff__gte=since,
+            match__home_score__isnull=False, match__away_score__isnull=False,
+        )
+        .exclude(market_type="corners")
+        .select_related("match", "match__home_team", "match__away_team")[:500]
+    )
+    hits = total = 0
+    for p in rows:
+        _, hit = _grade_prediction(p, p.match.home_score, p.match.away_score)
+        if hit is None:
+            continue
+        total += 1
+        hits += 1 if hit else 0
+    out = {"days": days, "hits": hits, "total": total, "hit_rate": round(hits / total * 100) if total else None}
+    cache.set(key, out, 600)
+    return out
+
+
 def _fixtures_context(request, tip_type, tabs_url_name, tabs_url_args=None):
     """Builds the day-tabs + market-tabs + fixtures list shared by the
     homepage and (for VIP, if ever reinstated) tips_list. tabs_url_name/
@@ -429,7 +539,7 @@ def _fixtures_context(request, tip_type, tabs_url_name, tabs_url_args=None):
         for key, label in MARKET_TABS
     ]
 
-    cache_key = f"predictions_list_v4_{tip_type}_{day_param}_{market_param}"
+    cache_key = f"predictions_list_v5_{tip_type}_{day_param}_{market_param}"
     fixtures = cache.get(cache_key)
     if fixtures is None:
         day_start = timezone.make_aware(datetime.combine(active_date, datetime.min.time()))
@@ -455,8 +565,8 @@ def _fixtures_context(request, tip_type, tabs_url_name, tabs_url_args=None):
                 continue
             if market_param == "all":
                 # Always surface the highest-confidence tip for the match.
-                top_tip = tips[0]  # queryset already ordered by -confidence
-                # Value filter: skip weak picks on the free list
+                top_tip = _best_tip(match, tips)
+                # Floor: skip weak picks on the free list
                 if top_tip.confidence is not None and top_tip.confidence < 58:
                     continue
                 fixtures.append({"match": match, "top_tip": top_tip, "tips_count": len(tips)})
@@ -471,30 +581,25 @@ def _fixtures_context(request, tip_type, tabs_url_name, tabs_url_args=None):
                 "top_tip": top_tip,
                 "tips_count": len(tips),
                 "market_override": {"label": label, "probability": probability, "odds": odds},
+                "market_param": market_param,
             })
 
         cache.set(cache_key, fixtures, 120)
 
-    def _conf(f):
-        if f.get("market_override") and f["market_override"].get("probability") is not None:
-            return f["market_override"]["probability"]
-        tip = f.get("top_tip")
-        return (tip.confidence if tip and tip.confidence is not None else 0)
+    now = timezone.now()
+    fixtures = [_annotate_fixture(dict(f), now) for f in fixtures]
 
-    # Strongest tips first within each league
-    fixtures.sort(key=lambda f: (-_conf(f), f["match"].kickoff))
+    # Top leagues first, then by kick-off time within each league.
+    fixtures.sort(key=lambda f: (league_sort_key(f["match"].league), f["match"].kickoff))
 
     fixtures_by_league = [
         {"league": league, "fixtures": list(group)}
-        for league, group in groupby(
-            sorted(fixtures, key=lambda f: (f["match"].league.name, -_conf(f))),
-            key=lambda f: f["match"].league,
-        )
+        for league, group in groupby(fixtures, key=lambda f: f["match"].league)
     ]
 
     league_counts = sorted(
         Counter(f["match"].league for f in fixtures).items(),
-        key=lambda kv: kv[0].name,
+        key=lambda kv: league_sort_key(kv[0]),
     )
 
     return {
@@ -507,6 +612,8 @@ def _fixtures_context(request, tip_type, tabs_url_name, tabs_url_args=None):
         "active_date": active_date,
         "active_day_label": active_day_label,
         "league_counts": league_counts,
+        "tz_label": timezone.localtime().strftime("%Z") or "EAT",
+        "value_min_edge": VALUE_MIN_EDGE,
     }
 
 
@@ -557,7 +664,7 @@ def match_tips(request, tip_type, match_id):
     model_odds = None
     value_edge = None
     if primary:
-        from .market_picks import model_implied_odds, map_pick_to_odds_query, is_value_pick
+        from .market_picks import model_implied_odds, map_pick_to_odds_query
         model_odds = model_implied_odds(primary.confidence)
         mkt, outcome = map_pick_to_odds_query(
             primary.market_type,
@@ -566,9 +673,8 @@ def match_tips(request, tip_type, match_id):
             str(match.away_team),
         )
         market_odds = _fetch_consensus_odds(match.external_id, mkt, outcome)
-        if market_odds and model_odds and market_odds > 1 and model_odds > 1:
-            # Positive edge when book pays more than model-implied fair price
-            value_edge = round(market_odds - model_odds, 2)
+        # Expected edge in percent: model probability x bookmaker price - 1.
+        value_edge = edge_percent(primary.confidence, market_odds)
 
     return render(request, "predictions/match_tips.html", {
         "match": match,
@@ -579,7 +685,7 @@ def match_tips(request, tip_type, match_id):
         "model_odds": model_odds,
         "market_odds": market_odds,
         "value_edge": value_edge,
-        "is_value": bool(primary and primary.confidence and primary.confidence >= 70),
+        "is_value": value_edge is not None and value_edge >= VALUE_MIN_EDGE,
     })
 
 
@@ -1251,3 +1357,43 @@ def calls_page(request):
         "played_total": played_calls,
         "show_dates": date_param in ("week", "all"),
     })
+
+
+def how_it_works(request):
+    return render(request, "predictions/how_it_works.html", {
+        "value_min_edge": VALUE_MIN_EDGE,
+        "record": _record_summary(30),
+    })
+
+
+def _proxy_logo(kind, ext):
+    """Serve a team/league crest from our own domain. Browsers (and Vercel's
+    CDN, via s-maxage) cache it, so we never hotlink the provider per page view
+    and a provider outage or change falls back to the initials badge. `ext` is
+    an int from the URL converter, so nothing user-controlled reaches the
+    upstream URL except digits."""
+    import requests
+    resp = HttpResponse(status=404)
+    resp["Cache-Control"] = "public, max-age=300, s-maxage=3600"
+    try:
+        r = requests.get(
+            f"https://sports.bzzoiro.com/img/{kind}/{int(ext)}/",
+            params={"bg": "transparent"}, timeout=4,
+            headers={"User-Agent": "MatchPro/1.0 (+logo cache)"},
+        )
+    except requests.RequestException:
+        return resp
+    ctype = r.headers.get("Content-Type", "")
+    if r.status_code != 200 or not ctype.startswith("image/") or len(r.content) > 500_000:
+        return resp
+    out = HttpResponse(r.content, content_type=ctype)
+    out["Cache-Control"] = "public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000"
+    return out
+
+
+def team_logo(request, ext):
+    return _proxy_logo("team", ext)
+
+
+def league_logo(request, ext):
+    return _proxy_logo("league", ext)

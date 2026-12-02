@@ -38,7 +38,7 @@ class MapStatusTests(SimpleTestCase):
 
 class HomeLiveWindowTests(TestCase):
     def _match(self, ext, kickoff, status="live"):
-        lg, _ = League.objects.get_or_create(name="Test League", defaults={"country": "X"})
+        lg, _ = League.objects.get_or_create(name="Premier League", defaults={"country": "X"})
         h, _ = Team.objects.get_or_create(name=f"H{ext}", defaults={"short_name": f"H{ext}", "league": lg})
         a, _ = Team.objects.get_or_create(name=f"A{ext}", defaults={"short_name": f"A{ext}", "league": lg})
         return Match.objects.create(league=lg, home_team=h, away_team=a, kickoff=kickoff, status=status, external_id=ext)

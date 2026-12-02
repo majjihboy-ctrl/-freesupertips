@@ -280,10 +280,30 @@ def model_implied_odds(probability):
     return round(100.0 / p, 2)
 
 
-def is_value_pick(confidence, min_conf=70):
-    """Simple value flag until book odds are compared."""
-    c = _f(confidence)
-    return c is not None and c >= min_conf
+# A tip only counts as "value" when the model's probability, priced at the
+# bookmakers' consensus odds, has a real expected edge. Confidence alone is not
+# value: 89% at odds of 1.13 has an edge of about zero.
+VALUE_MIN_EDGE = 3.0  # percent
+
+
+def edge_percent(confidence, market_price):
+    """Expected edge in percent: (p * odds - 1) * 100, or None when either
+    the model probability (0-100) or the bookmaker price is unknown."""
+    p = _f(confidence)
+    try:
+        price = float(market_price)
+    except (TypeError, ValueError):
+        return None
+    if p is None or p <= 0 or price <= 1.0:
+        return None
+    return round((p / 100.0 * price - 1.0) * 100.0, 1)
+
+
+def is_value_pick(confidence, market_price=None, min_edge=VALUE_MIN_EDGE):
+    """True only when a bookmaker price is known AND the expected edge is at
+    least `min_edge` percent. Without a market price there is no value claim."""
+    edge = edge_percent(confidence, market_price)
+    return edge is not None and edge >= min_edge
 
 
 def map_pick_to_odds_query(market_type, prediction_label, home_name, away_name):

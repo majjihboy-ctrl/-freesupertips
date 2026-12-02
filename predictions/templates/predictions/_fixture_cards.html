@@ -1,25 +1,26 @@
 {% load predictions_extras %}
 {% for group in fixtures_by_league %}
-<section class="league-section">
-  <h3 class="league-heading">{{ group.league.name }}</h3>
+<section class="league-section" data-league="{{ group.league.pk }}">
+  <h3 class="league-heading">
+    {% if group.league|league_logo_url %}<img class="league-logo-sm" src="{{ group.league|league_logo_url }}" alt="" width="16" height="16" loading="lazy" onerror="this.style.display='none'">{% endif %}
+    {{ group.league.name }}
+  </h3>
   {% for fixture in group.fixtures %}
   {% with match=fixture.match %}
-{% if fixture.market_override %}
-  {% with label=fixture.market_override.label conf=fixture.market_override.probability odds=fixture.market_override.odds %}
-  <article class="fx-card {{ conf|conf_tier }}" data-match="{{ match.id }}" data-label="{{ label }}" data-kickoff="{{ match.kickoff|date:'c' }}">
+  <article class="fx-card {{ fixture.conf|conf_tier }}{% if not fixture.can_bet %} is-closed{% endif %}" data-match="{{ match.id }}" data-label="{{ fixture.label }}" data-kickoff="{{ match.kickoff|date:'c' }}" data-conf="{{ fixture.conf|pct }}" data-league="{{ group.league.pk }}">
     <a class="fx-card-link" href="{% url 'match_tips' tip_type match.id %}">
       <div class="fx-meta">
         <span>{{ match.kickoff|date:"H:i" }}</span>
-        {% if match.is_local_derby %}<span class="derby-chip">Derby</span>{% endif %}
-        <span class="fx-live" hidden></span>
+        {% if match.is_local_derby %}<span class="derby-chip" title="Local derby: both clubs are from the same area">Local derby</span>{% endif %}
+        <span class="fx-live{% if fixture.hit is True %} is-won{% elif fixture.hit is False %} is-lost{% endif %}"{% if fixture.state == 'open' %} hidden{% endif %}>{% if fixture.state == 'finished' %}FT {{ match.home_score }}–{{ match.away_score }}{% if fixture.hit is True %} · ✓ Won{% elif fixture.hit is False %} · ✗ Lost{% endif %}{% elif fixture.state == 'live' %}LIVE {{ match.home_score|default:"0" }}–{{ match.away_score|default:"0" }}{% elif fixture.state == 'started' %}Started{% endif %}</span>
       </div>
       <div class="fx-team">
         {% if match.home_team|team_logo_url %}
         <img class="fx-logo" src="{{ match.home_team|team_logo_url }}" alt="" width="28" height="28" loading="lazy"
              onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
-        <span class="fx-badge" style="background:{{ match.home_team.crest_color }};display:none">{{ match.home_team.short_name|slice:":2" }}</span>
+        <span class="fx-badge" style="background:{{ match.home_team|team_color }};display:none">{{ match.home_team|team_initials }}</span>
         {% else %}
-        <span class="fx-badge" style="background:{{ match.home_team.crest_color }}">{{ match.home_team.short_name|slice:":2" }}</span>
+        <span class="fx-badge" style="background:{{ match.home_team|team_color }}">{{ match.home_team|team_initials }}</span>
         {% endif %}
         <span class="fx-name">{{ match.home_team }}</span>
       </div>
@@ -27,102 +28,41 @@
         {% if match.away_team|team_logo_url %}
         <img class="fx-logo" src="{{ match.away_team|team_logo_url }}" alt="" width="28" height="28" loading="lazy"
              onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
-        <span class="fx-badge" style="background:{{ match.away_team.crest_color }};display:none">{{ match.away_team.short_name|slice:":2" }}</span>
+        <span class="fx-badge" style="background:{{ match.away_team|team_color }};display:none">{{ match.away_team|team_initials }}</span>
         {% else %}
-        <span class="fx-badge" style="background:{{ match.away_team.crest_color }}">{{ match.away_team.short_name|slice:":2" }}</span>
+        <span class="fx-badge" style="background:{{ match.away_team|team_color }}">{{ match.away_team|team_initials }}</span>
         {% endif %}
         <span class="fx-name">{{ match.away_team }}</span>
       </div>
     </a>
-    {% if conf %}<div class="fx-bar" aria-hidden="true"><span style="width:{{ conf|floatformat:0 }}%"></span></div>{% endif %}
+    {% if fixture.conf %}<div class="fx-bar" aria-hidden="true"><span style="width:{{ fixture.conf|pct }}%"></span></div>{% endif %}
     <div class="fx-footer">
       <div class="fx-pick-block">
-        <span class="fx-chip {% if tip_type == 'vip' %}fx-chip-vip{% endif %}">{{ label|short_pick }}</span>
-        {% if conf %}
-        <div class="fx-conf">
-          <span class="fx-conf-label">Confidence</span>
-          <span class="fx-conf-value">{{ conf|floatformat:0 }}%</span>
+        <span class="fx-chip {% if tip_type == 'vip' %}fx-chip-vip{% endif %}">{{ fixture.label|short_pick }}</span>
+        {% if fixture.conf %}
+        <div class="fx-conf" title="The model's estimated chance that this pick wins. Not a guarantee.">
+          <span class="fx-conf-label">Win probability</span>
+          <span class="fx-conf-value">{{ fixture.conf|pct }}%</span>
         </div>
-        {% if conf and conf >= 70 %}<span class="value-chip">Value</span>{% endif %}
         {% endif %}
+        {% if fixture.is_value %}<span class="value-chip" title="Model probability × bookmaker odds gives an expected edge of at least {{ value_min_edge|floatformat:0 }}%">Value +{{ fixture.edge|floatformat:0 }}%</span>{% endif %}
       </div>
       <div class="fx-odds-block">
-        <span class="fx-odds-label">Odds</span>
-        <span class="fx-odds-value">{{ odds|default:"—" }}</span>
+        {% if fixture.price %}
+        <span class="fx-odds-label">Market odds</span>
+        <span class="fx-odds-value">{{ fixture.price|floatformat:2 }}</span>
+        {% else %}
+        <span class="fx-odds-label" title="Price implied by the model's probability (100 ÷ probability). Bookmaker odds will differ.">Fair odds</span>
+        <span class="fx-odds-value">{{ fixture.fair_odds|default:"—" }}</span>
+        {% endif %}
       </div>
-    </div>
-    <div class="fx-place-row">
-      <a class="fx-place-btn" href="https://record.mozzartaffiliates.com/_tmfJx4j5s0VPLtADCBD7VGNd7ZgqdRLk/1/"
-         target="_blank" rel="nofollow sponsored noopener">Place on Mozzart</a>
-      <a class="fx-place-btn fx-place-btn-alt" href="{% aff_url '22bet' %}"
-         target="_blank" rel="nofollow sponsored noopener">Place on 22Bet</a>
     </div>
     {% if fixture.tips_count > 1 %}
     <a class="fx-more" href="{% url 'match_tips' tip_type match.id %}">+{{ fixture.tips_count|add:"-1" }} more markets</a>
     {% endif %}
   </article>
   {% endwith %}
-{% else %}
-  {% with label=fixture.top_tip.prediction conf=fixture.top_tip.confidence odds=fixture.top_tip.odds %}
-  <article class="fx-card {{ conf|conf_tier }}" data-match="{{ match.id }}" data-label="{{ label }}" data-kickoff="{{ match.kickoff|date:'c' }}">
-    <a class="fx-card-link" href="{% url 'match_tips' tip_type match.id %}">
-      <div class="fx-meta">
-        <span>{{ match.kickoff|date:"H:i" }}</span>
-        {% if match.is_local_derby %}<span class="derby-chip">Derby</span>{% endif %}
-        <span class="fx-live" hidden></span>
-      </div>
-      <div class="fx-team">
-        {% if match.home_team|team_logo_url %}
-        <img class="fx-logo" src="{{ match.home_team|team_logo_url }}" alt="" width="28" height="28" loading="lazy"
-             onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
-        <span class="fx-badge" style="background:{{ match.home_team.crest_color }};display:none">{{ match.home_team.short_name|slice:":2" }}</span>
-        {% else %}
-        <span class="fx-badge" style="background:{{ match.home_team.crest_color }}">{{ match.home_team.short_name|slice:":2" }}</span>
-        {% endif %}
-        <span class="fx-name">{{ match.home_team }}</span>
-      </div>
-      <div class="fx-team">
-        {% if match.away_team|team_logo_url %}
-        <img class="fx-logo" src="{{ match.away_team|team_logo_url }}" alt="" width="28" height="28" loading="lazy"
-             onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
-        <span class="fx-badge" style="background:{{ match.away_team.crest_color }};display:none">{{ match.away_team.short_name|slice:":2" }}</span>
-        {% else %}
-        <span class="fx-badge" style="background:{{ match.away_team.crest_color }}">{{ match.away_team.short_name|slice:":2" }}</span>
-        {% endif %}
-        <span class="fx-name">{{ match.away_team }}</span>
-      </div>
-    </a>
-    {% if conf %}<div class="fx-bar" aria-hidden="true"><span style="width:{{ conf|floatformat:0 }}%"></span></div>{% endif %}
-    <div class="fx-footer">
-      <div class="fx-pick-block">
-        <span class="fx-chip {% if tip_type == 'vip' %}fx-chip-vip{% endif %}">{{ label|short_pick }}</span>
-        {% if conf %}
-        <div class="fx-conf">
-          <span class="fx-conf-label">Confidence</span>
-          <span class="fx-conf-value">{{ conf }}%</span>
-        </div>
-        {% if conf and conf >= 70 %}<span class="value-chip">Value</span>{% endif %}
-        {% endif %}
-      </div>
-      <div class="fx-odds-block">
-        <span class="fx-odds-label">Odds</span>
-        <span class="fx-odds-value">{{ odds|default:"—" }}</span>
-      </div>
-    </div>
-    <div class="fx-place-row">
-      <a class="fx-place-btn" href="https://record.mozzartaffiliates.com/_tmfJx4j5s0VPLtADCBD7VGNd7ZgqdRLk/1/"
-         target="_blank" rel="nofollow sponsored noopener">Place on Mozzart</a>
-      <a class="fx-place-btn fx-place-btn-alt" href="{% aff_url '22bet' %}"
-         target="_blank" rel="nofollow sponsored noopener">Place on 22Bet</a>
-    </div>
-    {% if fixture.tips_count > 1 %}
-    <a class="fx-more" href="{% url 'match_tips' tip_type match.id %}">+{{ fixture.tips_count|add:"-1" }} more markets</a>
-    {% endif %}
-  </article>
-  {% endwith %}
-{% endif %}
-{% endwith %}
-{% endfor %}
+  {% endfor %}
 </section>
 {% empty %}
 <div class="empty-cell">

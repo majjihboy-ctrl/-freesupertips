@@ -1,99 +1,147 @@
 {% extends "predictions/base.html" %}
 {% load predictions_extras %}
 
-{% block title %}Football Predictions & Tips — MatchPro{% endblock %}
-{% block meta_desc %}Football predictions and match win probabilities — free tips across every market: 1X2, BTTS, Over/Under, Corners, Draw No Bet.{% endblock %}
+{% block title %}MatchPro — Football tips with model probabilities, odds and a public record{% endblock %}
+{% block meta_desc %}Today's football tips from a probability model, priced against bookmaker odds. Filter by market (1X2, BTTS, Over/Under, Corners, Draw No Bet) and check every graded result in public.{% endblock %}
+{% block og_title %}MatchPro — football tips with a public record{% endblock %}
+{% block og_desc %}Model probabilities compared with bookmaker odds, and every tip graded after full time.{% endblock %}
 
 {% block content %}
+<div class="home-main">
 
-<div class="dash-grid">
+    <section class="record-strip" aria-label="Track record">
+        {% if record.total %}
+        <div class="record-stat"><strong>{{ record.hit_rate }}%</strong><span>of tips won, last {{ record.days }} days</span></div>
+        <div class="record-stat"><strong>{{ record.hits }}/{{ record.total }}</strong><span>graded tips</span></div>
+        {% else %}
+        <div class="record-stat"><span>Every tip is graded after full time and published on the results page.</span></div>
+        {% endif %}
+        <div class="record-links"><a href="{% url 'results' %}">Full record</a> · <a href="{% url 'how_it_works' %}">How it works</a></div>
+    </section>
 
-    <!-- Desktop only: leagues sidebar -->
-    <aside class="dash-col-leagues desktop-only">
-        <div class="side-panel sticky-side">
-            <h3>Leagues</h3>
-            {% for league, count in league_counts %}
-                <div class="league-row">
-                    <span class="league-row-name">
-                        {% if league|league_logo_url %}
-                        <img class="league-logo-sm" src="{{ league|league_logo_url }}" alt="" width="16" height="16" loading="lazy"
-                             onerror="this.style.display='none'">
-                        {% endif %}
-                        {{ league.name }}
-                    </span>
-                    <span class="league-row-count">{{ count }}</span>
+    {% if top_picks %}
+    <section class="top-picks" aria-labelledby="top-picks-h">
+        <div class="section-header"><h2 id="top-picks-h">Top picks · {{ active_day_label }}</h2><span class="tz-note">Kick-off in {{ tz_label }}</span></div>
+        <div class="pick-grid">
+        {% for f in top_picks %}
+            <article class="pick-card{% if f.is_value %} is-value{% endif %}">
+                <a class="pick-card-link" href="{% url 'match_tips' tip_type f.match.id %}">
+                    <div class="pick-meta">{{ f.match.league.name }} · {{ f.match.kickoff|date:"H:i" }}</div>
+                    <div class="pick-teams">{{ f.match.home_team }} <span>vs</span> {{ f.match.away_team }}</div>
+                </a>
+                <div class="pick-row">
+                    <span class="fx-chip">{{ f.label|short_pick }}</span>
+                    <span class="pick-prob" title="The model's estimated chance that this pick wins. Not a guarantee.">{{ f.conf|pct }}%<small>win probability</small></span>
+                    {% if f.price %}<span class="pick-odds">{{ f.price|floatformat:2 }}<small>market odds</small></span>
+                    {% else %}<span class="pick-odds">{{ f.fair_odds|default:"—" }}<small>fair odds</small></span>{% endif %}
+                    {% if f.is_value %}<span class="value-chip" title="Model probability × bookmaker odds gives an expected edge of at least {{ value_min_edge|floatformat:0 }}%">Value +{{ f.edge|floatformat:0 }}%</span>{% endif %}
                 </div>
-            {% empty %}
-                <span style="color:var(--text-faint);font-size:0.85rem;">No fixtures for this selection.</span>
+                <a class="fx-place-btn" href="https://record.mozzartaffiliates.com/_tmfJx4j5s0VPLtADCBD7VGNd7ZgqdRLk/1/" target="_blank" rel="nofollow sponsored noopener">Bet on Mozzart</a>
+            </article>
+        {% endfor %}
+        </div>
+        <p class="fine-print">Check the live price at your bookmaker before you bet. 18+ · Gamble responsibly.</p>
+    </section>
+    {% endif %}
+
+    <section class="vip-callout" aria-label="VIP">
+        <div>
+            <h2>Go VIP</h2>
+            <p>The daily accumulator with VIP extras. Weekly pass <strong>Ksh 500</strong>, monthly pass <strong>Ksh 1500</strong>. Pay on WhatsApp, redeem your code, done.</p>
+        </div>
+        <div class="vip-callout-actions">
+            <a class="btn btn-gold" href="{% url 'upgrade' %}">See VIP plans</a>
+            <a class="btn btn-ghost" href="{% url 'accumulator' %}">Today's acca</a>
+        </div>
+    </section>
+
+    <div class="section-header">
+        <h2>All tips</h2>
+        <span class="tz-note">{{ fixtures|length }} fixtures · {{ active_day_label }} · times in {{ tz_label }}</span>
+    </div>
+
+    <div class="day-tabs-wrap">
+        <div class="day-tabs" role="tablist" aria-label="Filter tips by day">
+            {% for tab in day_tabs %}
+            <a href="{{ tab.url }}" class="day-tab{% if tab.active %} is-active{% endif %}" role="tab" aria-selected="{% if tab.active %}true{% else %}false{% endif %}">{{ tab.label }}</a>
             {% endfor %}
         </div>
-    </aside>
-
-    <!-- Center: free-tips browser -->
-    <div class="dash-col-main">
-        <div class="section-header">
-            <h2>Free Tips</h2>
-            <span style="font-size:0.78rem;color:var(--text-faint);">{{ fixtures|length }} fixtures · {{ active_day_label }}</span>
-        </div>
-
-        <div class="day-tabs-wrap">
-            <div class="day-tabs" role="tablist" aria-label="Filter tips by day">
-                {% for tab in day_tabs %}
-                <a href="{{ tab.url }}" class="day-tab{% if tab.active %} is-active{% endif %}" role="tab" aria-selected="{% if tab.active %}true{% else %}false{% endif %}">{{ tab.label }}</a>
-                {% endfor %}
-            </div>
-        </div>
-        <div class="day-tabs-wrap">
-            <div class="day-tabs" role="tablist" aria-label="Filter tips by market">
-                {% for tab in market_tabs %}
-                <a href="{{ tab.url }}" class="day-tab{% if tab.active %} is-active{% endif %}" role="tab" aria-selected="{% if tab.active %}true{% else %}false{% endif %}">{{ tab.label }}</a>
-                {% endfor %}
-            </div>
-        </div>
-
-        <!-- Mobile: horizontal league chips -->
-        {% if league_counts %}
-        <div class="league-chips-wrap mobile-only">
-            <div class="league-chips" role="list" aria-label="Leagues in this selection">
-                {% for league, count in league_counts %}
-                <span class="league-chip" role="listitem">
-                    {% if league|league_logo_url %}
-                    <img src="{{ league|league_logo_url }}" alt="" width="14" height="14" loading="lazy"
-                         onerror="this.style.display='none'">
-                    {% endif %}
-                    {{ league.name }}
-                    <em>{{ count }}</em>
-                </span>
-                {% endfor %}
-            </div>
-        </div>
-        {% endif %}
-
-        <div class="match-list">
-        {% include "predictions/_fixture_cards.html" %}
-        </div>
-
-        {# Mid-content affiliates - after users scanned free tips #}
-        {% include "predictions/_affiliate.html" with variant="mozzart-mid" %}
-
-        <div class="home-vip-bar">
-            <a href="{% url 'accumulator' %}" class="home-vip-primary">
-                <span>Daily Acca</span>
-            </a>
-            <a href="{% url 'upgrade' %}" class="home-vip-secondary">
-                <span>Upgrade</span>
-            </a>
+    </div>
+    <div class="day-tabs-wrap">
+        <div class="day-tabs" role="tablist" aria-label="Filter tips by market">
+            {% for tab in market_tabs %}
+            <a href="{{ tab.url }}" class="day-tab{% if tab.active %} is-active{% endif %}" role="tab" aria-selected="{% if tab.active %}true{% else %}false{% endif %}">{{ tab.label }}</a>
+            {% endfor %}
         </div>
     </div>
 
-    <!-- Desktop sidebar: affiliate + disclaimer -->
-    <aside class="dash-col-upsell desktop-only">
-        {% include "predictions/_affiliate.html" with variant="mozzart-sidebar" %}
-        <div class="side-panel" style="margin-top:1.25rem;">
-            <p style="font-size:0.78rem;color:var(--text-faint);line-height:1.5;">
-                Probabilities are model estimates, not guarantees. 18+ Gamble responsibly.
-            </p>
+    {% if fixtures %}
+    <div class="filter-bar" aria-label="Filter the list below">
+        <div class="filter-group" data-filter="conf" role="group" aria-label="Minimum win probability">
+            <span class="filter-label">Win probability</span>
+            <button type="button" class="filter-chip is-active" data-v="0">Any</button>
+            <button type="button" class="filter-chip" data-v="60">60%+</button>
+            <button type="button" class="filter-chip" data-v="70">70%+</button>
+            <button type="button" class="filter-chip" data-v="80">80%+</button>
         </div>
-    </aside>
+        <div class="filter-group league-filter" data-filter="league" role="group" aria-label="League">
+            <span class="filter-label">League</span>
+            <button type="button" class="filter-chip is-active" data-v="all">All</button>
+            {% for league, count in league_counts %}
+            <button type="button" class="filter-chip" data-v="{{ league.pk }}">{{ league.name }} <em>{{ count }}</em></button>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <p class="fine-print">Win probability is the model's estimate, not a guarantee. Fair odds are the price that probability implies; bookmaker odds differ. <a href="{% url 'how_it_works' %}">How it works</a></p>
+
+    <div class="match-list">
+    {% include "predictions/_fixture_cards.html" %}
+    </div>
+    <div class="show-all-wrap"><button type="button" id="show-all" class="btn btn-ghost" hidden></button></div>
 </div>
+
+<script>
+(function () {
+    var list = document.querySelector('.match-list');
+    if (!list) return;
+    var cards = [].slice.call(list.querySelectorAll('.fx-card'));
+    var LIMIT = 12, minConf = 0, league = 'all', expanded = false;
+    var btn = document.getElementById('show-all');
+
+    function apply() {
+        var shown = 0, total = 0;
+        cards.forEach(function (c) {
+            var ok = (parseInt(c.getAttribute('data-conf'), 10) || 0) >= minConf &&
+                     (league === 'all' || c.getAttribute('data-league') === league);
+            if (ok) total++;
+            var show = ok && (expanded || shown < LIMIT);
+            if (show) shown++;
+            c.hidden = !show;
+        });
+        [].forEach.call(list.querySelectorAll('.league-section'), function (s) {
+            s.hidden = !s.querySelector('.fx-card:not([hidden])');
+        });
+        if (btn) {
+            btn.hidden = total <= LIMIT;
+            btn.textContent = expanded ? 'Show fewer' : 'Show all ' + total + ' tips';
+        }
+    }
+
+    [].forEach.call(document.querySelectorAll('.filter-group'), function (group) {
+        group.addEventListener('click', function (e) {
+            var b = e.target.closest('.filter-chip');
+            if (!b) return;
+            [].forEach.call(group.querySelectorAll('.filter-chip'), function (x) { x.classList.remove('is-active'); });
+            b.classList.add('is-active');
+            var v = b.getAttribute('data-v');
+            if (group.getAttribute('data-filter') === 'conf') minConf = parseInt(v, 10) || 0; else league = v;
+            apply();
+        });
+    });
+    if (btn) btn.addEventListener('click', function () { expanded = !expanded; apply(); });
+    apply();
+})();
+</script>
 {% endblock %}

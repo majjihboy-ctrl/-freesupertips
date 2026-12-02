@@ -114,16 +114,14 @@
                             <div class="primary-conf-fill" style="width:{% if prediction.confidence %}{{ prediction.confidence }}{% else %}0{% endif %}%;"></div>
                         </div>
                     </div>
-                    <div class="primary-odds">@ {{ prediction.odds }}</div>
+                    <div class="primary-odds" title="Price implied by the model's probability. Bookmaker odds differ.">Fair odds {{ prediction.odds }}</div>
                 </div>
                 {% if model_odds or market_odds %}
                 <div class="model-vs-market">
                     {% if model_odds %}<span>Model fair <strong>{{ model_odds }}</strong></span>{% endif %}
                     {% if market_odds %}<span>Market <strong>{{ market_odds }}</strong></span>{% endif %}
-                    {% if value_edge is not None and value_edge > 0 %}
-                    <span class="value-badge">Value +{{ value_edge }}</span>
-                    {% elif is_value %}
-                    <span class="value-badge">High confidence</span>
+                    {% if is_value %}
+                    <span class="value-badge" title="Win probability × market odds gives this expected edge">Value +{{ value_edge|floatformat:0 }}%</span>
                     {% endif %}
                 </div>
                 {% endif %}
