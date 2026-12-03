@@ -54,6 +54,20 @@
 {% endif %}
 
 {% if multibets %}
+{% if multibets|length > 1 %}
+<nav class="mb-overview" aria-label="All multibets at a glance">
+    <div class="mb-overview-head"><span>#</span><span>Picks</span><span>Odds</span><span>Model</span><span>Risk</span></div>
+    {% for mb in multibets %}
+    <a class="mb-overview-row" href="#multibet-{{ mb.number }}">
+        <span>{{ mb.number }}</span>
+        <span>{{ mb.legs|length }}</span>
+        <strong>{{ mb.combined_odds|floatformat:2 }}</strong>
+        <span>~{{ mb.combined_probability|floatformat:0 }}%</span>
+        <span class="mb-risk mb-risk--{{ mb.risk.css }}">{{ mb.risk.label }}</span>
+    </a>
+    {% endfor %}
+</nav>
+{% endif %}
 {% for mb in multibets %}
 <div class="betslip-card" id="multibet-{{ mb.number }}" style="margin-bottom:1.25rem;">
     <div class="betslip-header">
@@ -72,6 +86,16 @@
         </span>
     </div>
 
+    <div class="mb-stats">
+        <div class="mb-stat"><small>Combined odds</small><strong>{{ mb.combined_odds|floatformat:2 }}</strong></div>
+        <div class="mb-stat"><small>Model probability</small><strong>~{{ mb.combined_probability|floatformat:'-1' }}%</strong></div>
+        <div class="mb-stat"><small>Expected to land</small><strong>about 1 in {{ mb.risk.one_in }}</strong></div>
+        <span class="mb-risk mb-risk--{{ mb.risk.css }}">{{ mb.risk.label }}</span>
+    </div>
+    {% if mb.weakest %}<p class="mb-weakest">Weakest leg: {{ mb.weakest.match.home_team }} vs {{ mb.weakest.match.away_team }} — {{ mb.weakest.label }} ({{ mb.weakest.probability|floatformat:0 }}%){% if mb.risk.many_legs %} · {{ mb.legs|length }} legs means one slip-up ends it{% endif %}</p>{% endif %}
+
+    <details class="mb-legs"{% if forloop.first or is_admin %} open{% endif %}>
+    <summary>{{ mb.legs|length }} selection{{ mb.legs|length|pluralize }}</summary>
     <div class="betslip-legs">
         {% for leg in mb.legs %}
         <div class="betslip-leg"{% if is_admin %} data-leg-id="{{ leg.id }}" data-final="{{ leg.state }}"{% endif %}>
@@ -93,13 +117,9 @@
         </div>
         {% endfor %}
     </div>
+    </details>
 
     <div class="betslip-footer">
-        <div class="betslip-odds-row">
-            <span class="betslip-odds-label">Combined Odds</span>
-            <span class="betslip-odds-value">{{ mb.combined_odds|floatformat:2 }}</span>
-        </div>
-        <div class="betslip-prob">~{{ mb.combined_probability|floatformat:'-1' }}% model probability</div>
 
         {% if is_past and is_admin %}
         {% if mb.source == "reconstructed" %}<p class="betslip-legal">Rebuilt after the games from the day’s pre-match model data with the same rules; not necessarily the exact multibets shown that day.</p>{% endif %}

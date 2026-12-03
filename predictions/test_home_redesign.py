@@ -64,6 +64,11 @@ class HomeRedesignTests(TestCase):
     def _local(self, hours):
         return self.now + timedelta(hours=hours)
 
+    def _today_at(self, hour):
+        """A fixed hour of today's local date, so ordering tests do not depend
+        on what time of day the suite runs (now + 8h falls on tomorrow late in the day)."""
+        return timezone.localtime(self.now).replace(hour=hour, minute=0, second=0, microsecond=0)
+
     def test_value_badge_only_with_real_edge_and_no_row_ctas(self):
         k = self._local(5)
         m1 = self._match("e1", self.lg, k, "Arsenal", "Brentford", odds={"over_15_goals": 1.13})
@@ -85,9 +90,9 @@ class HomeRedesignTests(TestCase):
         self.assertIn("LIVE 1–2", html)
 
     def test_top_leagues_first_and_kickoff_order_inside_league(self):
-        late = self._match("e4", self.lg, self._local(8), "Spurs", "West Ham")
-        early = self._match("e5", self.lg, self._local(3), "Villa", "Wolves")
-        col = self._match("e6", self.lg2, self._local(1), "Cali", "Millonarios")
+        late = self._match("e4", self.lg, self._today_at(20), "Spurs", "West Ham")
+        early = self._match("e5", self.lg, self._today_at(15), "Villa", "Wolves")
+        col = self._match("e6", self.lg2, self._today_at(10), "Cali", "Millonarios")
         for m in (late, early, col):
             self._pred(m, "Home Win", "match_result", 70)
         html = self.client.get(reverse("home")).content.decode()

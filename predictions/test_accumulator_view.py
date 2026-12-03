@@ -108,3 +108,21 @@ class AccumulatorViewTests(TestCase):
         response = self.client.get(reverse("accumulator"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "multibets today")
+
+    def test_compact_summary_risk_and_collapsible_legs(self):
+        response = self.client.get(reverse("accumulator"))
+        html = response.content.decode()
+        n = len(response.context["multibets"])
+        # overview table lists every multibet and links to its card
+        if n > 1:
+            self.assertEqual(html.count('class="mb-overview-row"'), n)
+            self.assertIn('href="#multibet-1"', html)
+        # every card has the stats strip, a plain-language risk label and collapsible legs
+        self.assertEqual(html.count('class="mb-stats"'), n)
+        self.assertEqual(html.count('<details class="mb-legs"'), n)
+        self.assertEqual(html.count(" open>"), 1)  # only the first card opens by default for the public
+        self.assertIn("Expected to land", html)
+        self.assertRegex(html, r"(Medium|High|Very high) risk")
+        self.assertIn("Weakest leg:", html)
+        # no results leak to the public page
+        self.assertNotIn("result-badge", html)

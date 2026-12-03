@@ -339,6 +339,27 @@ def get_multibets(day, tab):
     return rows
 
 
+def risk_profile(probability, n_legs):
+    """Plain-language risk for a multibet from the model's COMBINED probability.
+    The probability multiplies the legs as if independent, so it flatters
+    multibets; the labels are deliberately blunt. `one_in` is how often the
+    multibet is expected to land ("about 1 in 4")."""
+    p = float(probability or 0)
+    one_in = max(2, round(100.0 / p)) if p > 0 else None
+    if p >= 35:
+        label, css = "Medium risk", "medium"
+    elif p >= 22:
+        label, css = "High risk", "high"
+    else:
+        label, css = "Very high risk", "very-high"
+    return {"label": label, "css": css, "one_in": one_in, "many_legs": n_legs >= 8}
+
+
+def weakest_leg(legs):
+    """The leg with the lowest model probability: the one most likely to sink the slip."""
+    return min(legs, key=lambda l: l["probability"]) if legs else None
+
+
 def present(rows):
     """Turn saved rows into plain dicts with graded legs for the template."""
     out = []
@@ -372,6 +393,8 @@ def present(rows):
             "combined_probability": mb.combined_probability,
             "status": status,
             "source": mb.source,
+            "risk": risk_profile(mb.combined_probability, len(legs)),
+            "weakest": weakest_leg(legs),
         })
     return out
 
