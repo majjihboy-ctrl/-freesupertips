@@ -114,7 +114,7 @@
                             <div class="primary-conf-fill" style="width:{% if prediction.confidence %}{{ prediction.confidence }}{% else %}0{% endif %}%;"></div>
                         </div>
                     </div>
-                    <div class="primary-odds" title="Price implied by the model's probability. Bookmaker odds differ.">Fair odds {{ prediction.odds }}</div>
+                    <div class="primary-odds" title="Price implied by the model's probability. Bookmaker odds differ.">Fair odds {{ prediction.odds|odds2 }}</div>
                 </div>
                 {% if model_odds or market_odds %}
                 <div class="model-vs-market">
@@ -162,7 +162,7 @@
                     <span class="fx-chip {% if prediction.tip_type == 'vip' %}fx-chip-vip{% endif %}">{{ prediction.prediction }}</span>
                 </div>
                 <div class="leg-odds">
-                    <span class="fx-odds-value">@ {{ prediction.odds }}</span>
+                    <span class="fx-odds-value">@ {{ prediction.odds|odds2 }}</span>
                     {% if prediction.confidence %}
                     <div class="confidence-note">{{ prediction.confidence }}%</div>
                     {% endif %}
@@ -206,7 +206,7 @@ function copyTip() {
     const lines = [
         "{{ match|escapejs }}",
         {% for prediction in predictions %}
-        "{{ prediction.prediction|escapejs }} @ {{ prediction.odds|escapejs }}"{% if not forloop.last %},{% endif %}
+        "{{ prediction.prediction|escapejs }} @ {{ prediction.odds|odds2|escapejs }}"{% if not forloop.last %},{% endif %}
         {% endfor %}
     ];
 

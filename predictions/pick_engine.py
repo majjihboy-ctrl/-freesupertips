@@ -1,0 +1,201 @@
+"""Odds-free pick selection.
+
+Bookmaker prices are never read here. A pick is chosen from the model's own
+probabilities and our own graded history in two steps:
+
+1. CALIBRATE. The model's stated probability is replaced by what actually
+   happened to similar statements in our history: among finished matches, how
+   often did "Over 1.5 at 80-89%" really land? Sparse bins are pulled toward
+   the stated probability (shrinkage), so one lucky week cannot move a number.
+
+2. CHOOSE BY INFORMATION, NOT BY SAFETY. The likeliest market in a match is
+   usually a generic one (Over 1.5 lands about three games in four anywhere).
+   Saying it tells the reader nothing. For each selection we measure how far
+   the calibrated probability sits above that selection's everyday hit rate
+   (the KL divergence in bits). The pick with the most information wins; a
+   probability floor keeps coin-flips out.
+
+Probabilities are on a 0-100 scale, as in market_picks.py.
+"""
+import math
+import re
+from collections import defaultdict
+
+from django.core.cache import cache
+from django.utils import timezone
+from datetime import timedelta
+
+from .market_picks import extract_family_selections
+
+SHRINK_K = 20          # pseudo-observations pulling a sparse bin toward the stated probability
+MIN_CLASS_N = 40       # below this a class has no trustworthy everyday rate
+MIN_PROB = 60.0        # calibrated floor for a pick
+CACHE_KEY = "pick_engine_stats_v1"
+CACHE_SECONDS = 6 * 3600
+LOOKBACK_DAYS = 240
+
+GRADABLE_MARKETS = {"match_result", "double_chance", "btts", "over_under", "draw_no_bet"}
+
+
+def selection_class(market_type, label, home, away):
+    """Stable key for a kind of selection, independent of team names."""
+    label = (label or "").strip()
+    low = label.lower()
+    if market_type == "match_result":
+        return {"home win": "1x2:home", "away win": "1x2:away", "draw": "1x2:draw"}.get(low)
+    if market_type == "btts":
+        return "btts:yes" if low.endswith("yes") else "btts:no"
+    if market_type == "over_under":
+        m = re.match(r"^(over|under)\s+([\d.]+)\s+goals$", low)
+        return f"ou:{m.group(1)}_{m.group(2)}" if m else None
+    if market_type == "draw_no_bet":
+        name = label.split(":", 1)[-1].strip()
+        if name == home:
+            return "dnb:home"
+        if name == away:
+            return "dnb:away"
+        return None
+    if market_type == "double_chance":
+        body = label.split(":", 1)[-1].strip()
+        if body == f"{home} or Draw":
+            return "dc:home_draw"
+        if body == f"{away} or Draw":
+            return "dc:away_draw"
+        if body == f"{home} or {away}":
+            return "dc:home_away"
+        return None
+    return None
+
+
+def grade_class(cls, hs, as_):
+    """True / False, or None for a push (DNB on a draw) or an unknown class."""
+    if cls is None or hs is None or as_ is None:
+        return None
+    total = hs + as_
+    if cls == "1x2:home":
+        return hs > as_
+    if cls == "1x2:away":
+        return as_ > hs
+    if cls == "1x2:draw":
+        return hs == as_
+    if cls == "btts:yes":
+        return hs > 0 and as_ > 0
+    if cls == "btts:no":
+        return not (hs > 0 and as_ > 0)
+    if cls.startswith("ou:"):
+        side, line = cls[3:].split("_")
+        return total > float(line) if side == "over" else total < float(line)
+    if cls == "dnb:home":
+        return None if hs == as_ else hs > as_
+    if cls == "dnb:away":
+        return None if hs == as_ else as_ > hs
+    if cls == "dc:home_draw":
+        return hs >= as_
+    if cls == "dc:away_draw":
+        return as_ >= hs
+    if cls == "dc:home_away":
+        return hs != as_
+    return None
+
+
+def _bin(prob):
+    return max(0, min(int(prob // 10), 9))
+
+
+def build_stats(rows):
+    """rows: iterable of (markets, home_name, away_name, home_score, away_score)
+    for FINISHED matches. Returns {class: {"n", "hits", "bins": {bin: [n, hits]}}}."""
+    stats = defaultdict(lambda: {"n": 0, "hits": 0, "bins": defaultdict(lambda: [0, 0])})
+    for markets, home, away, hs, as_ in rows:
+        for market_type, label, prob in extract_family_selections(markets, home, away):
+            if market_type not in GRADABLE_MARKETS or prob is None:
+                continue
+            cls = selection_class(market_type, label, home, away)
+            hit = grade_class(cls, hs, as_)
+            if cls is None or hit is None:
+                continue
+            s = stats[cls]
+            s["n"] += 1
+            s["hits"] += 1 if hit else 0
+            b = s["bins"][_bin(prob)]
+            b[0] += 1
+            b[1] += 1 if hit else 0
+    return {c: {"n": s["n"], "hits": s["hits"], "bins": {k: list(v) for k, v in s["bins"].items()}}
+            for c, s in stats.items()}
+
+
+def calibrated(prob, cls, stats):
+    """Stated probability corrected by what happened in its bin. Falls back to
+    the stated value when we have no history for the class."""
+    s = (stats or {}).get(cls)
+    if not s:
+        return float(prob)
+    n, hits = s["bins"].get(_bin(prob), [0, 0])
+    p = (hits + SHRINK_K * prob / 100.0) / (n + SHRINK_K) * 100.0
+    return max(1.0, min(99.0, p))
+
+
+def everyday_rate(cls, stats):
+    """How often this kind of selection lands across ALL matches, in percent,
+    or None when the class has too little history to trust."""
+    s = (stats or {}).get(cls)
+    if not s or s["n"] < MIN_CLASS_N:
+        return None
+    return s["hits"] / s["n"] * 100.0
+
+
+def info_bits(p, base):
+    """KL divergence (bits) of the calibrated probability from the everyday
+    rate. Zero when the model is not above the everyday rate."""
+    p, b = p / 100.0, base / 100.0
+    p = min(max(p, 1e-6), 1 - 1e-6)
+    b = min(max(b, 1e-6), 1 - 1e-6)
+    if p <= b:
+        return 0.0
+    return p * math.log2(p / b) + (1 - p) * math.log2((1 - p) / (1 - b))
+
+
+def choose_pick(markets, home, away, stats=None, min_prob=MIN_PROB):
+    """Returns a dict with market_type, label, raw, probability (calibrated),
+    base_rate, bits; or None when the match has no gradable selection."""
+    best = None
+    for market_type, label, raw in extract_family_selections(markets, home, away):
+        if market_type not in GRADABLE_MARKETS or raw is None:
+            continue
+        cls = selection_class(market_type, label, home, away)
+        if cls is None:
+            continue
+        prob = calibrated(raw, cls, stats)
+        base = everyday_rate(cls, stats)
+        bits = info_bits(prob, base) if base is not None else 0.0
+        cand = {"market_type": market_type, "label": label, "raw": raw, "probability": prob,
+                "base_rate": base, "bits": bits, "class": cls}
+        # Eligible picks (above the floor) rank by information, then probability.
+        # With no history at all every pick has 0 bits, so this is plain
+        # highest-probability, the old behaviour, until history exists.
+        eligible = prob >= min_prob
+        key = (1 if eligible else 0, bits if eligible else 0.0, prob)
+        if best is None or key > best[0]:
+            best = (key, cand)
+    return best[1] if best else None
+
+
+def load_stats(force=False):
+    """Calibration stats from our own finished matches, cached for a few hours."""
+    if not force:
+        cached = cache.get(CACHE_KEY)
+        if cached is not None:
+            return cached
+    from .models import Prediction
+    since = timezone.now() - timedelta(days=LOOKBACK_DAYS)
+    qs = (Prediction.objects
+          .filter(source="bzzoiro", match__status="finished", match__kickoff__gte=since,
+                  match__home_score__isnull=False, match__away_score__isnull=False)
+          .exclude(markets={})
+          .select_related("match__home_team", "match__away_team")
+          .iterator(chunk_size=500))
+    rows = ((p.markets, p.match.home_team.name, p.match.away_team.name,
+             p.match.home_score, p.match.away_score) for p in qs)
+    stats = build_stats(rows)
+    cache.set(CACHE_KEY, stats, CACHE_SECONDS)
+    return stats

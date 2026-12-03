@@ -77,7 +77,7 @@ class VIPCodeRedemptionTests(TestCase):
             username="bettor", email="bettor@example.com", password="pw12345!"
         )
         Profile.objects.get_or_create(user=self.user)
-        self.client.login(username="bettor", password="pw12345!")
+        self.client.force_login(self.user)  # axes needs a request for login(); force_login skips auth backends
 
     def test_code_self_generates_when_blank(self):
         code = VIPCode.objects.create(duration_days=30)
@@ -140,6 +140,8 @@ class VIPCodeRedemptionTests(TestCase):
 
 class ViewsTests(TestCase):
     def setUp(self):
+        from django.core.cache import cache
+        cache.clear()  # fixture lists are cached; do not leak between tests
         self.match = _make_match(status="live")
 
     def test_home_view_renders(self):
@@ -159,13 +161,19 @@ class ViewsTests(TestCase):
             match=self.match, tip_type="vip", prediction="Away Win",
             odds=decimal.Decimal("2.40"),
         )
+        self.match.kickoff = timezone.now()
+        self.match.save()
         response = self.client.get(reverse("tips_list", args=["free"]))
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.context["predictions"]), 1)
+        # One fixture; its only tip is the free one (VIP singles are not listed).
+        fixtures = response.context["fixtures"]
+        self.assertEqual(len(fixtures), 1)
+        self.assertEqual(fixtures[0]["tips_count"], 1)
 
-    def test_tips_list_vip_redirects_anonymous_user_to_upgrade(self):
+    def test_tips_list_vip_redirects_to_free_list(self):
+        # VIP singles are retired; the old URL forwards to the free list.
         response = self.client.get(reverse("tips_list", args=["vip"]))
-        self.assertRedirects(response, reverse("upgrade"))
+        self.assertRedirects(response, reverse("tips_list", args=["free"]))
 
     def test_tip_detail_vip_blocks_non_vip_user(self):
         pred = Prediction.objects.create(

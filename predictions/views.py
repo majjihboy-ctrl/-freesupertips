@@ -415,16 +415,10 @@ def _tip_state(match, now):
 
 
 def _best_tip(match, tips):
-    """Value first: a tip whose model probability beats the bookmaker price by
-    VALUE_MIN_EDGE or more outranks a merely likely one (the likeliest market is
-    usually a 1.10 Over 1.5 that nobody needs a tipster for). Otherwise the most
-    probable tip wins."""
-    def key(t):
-        price = market_odds_for_leg(match.market_odds, t.market_type, t.prediction)
-        edge = edge_percent(t.confidence, price)
-        is_value = edge is not None and edge >= VALUE_MIN_EDGE
-        return (1 if is_value else 0, edge if is_value else 0.0, t.confidence or 0, t.created_at)
-    return max(tips, key=key)
+    """The match's headline tip: highest stored (calibrated) probability, newest
+    first on a tie. The pick itself is chosen at import time by
+    predictions/pick_engine.py; no bookmaker price is used here."""
+    return max(tips, key=lambda t: (t.confidence or 0, t.created_at))
 
 
 def _annotate_fixture(f, now):
@@ -458,11 +452,11 @@ _MARKET_TYPE_BY_PARAM = {
 
 
 def _top_picks(fixtures, limit=5, per_market=2):
-    """Best upcoming picks for the hero block: real value first, then
-    probability; at most `per_market` of one market so the list is not five
-    identical Over 1.5s."""
+    """Best upcoming picks for the hero block: highest calibrated probability
+    first, at most `per_market` of one market so the list is not five identical
+    picks. Bookmaker odds play no part in the ranking."""
     pool = [f for f in fixtures if f["can_bet"] and f.get("conf") and f["conf"] >= 60]
-    pool.sort(key=lambda f: (not f["is_value"], -(f["edge"] or 0), -f["conf"], f["match"].kickoff))
+    pool.sort(key=lambda f: (-f["conf"], f["match"].kickoff))
     picked, seen = [], Counter()
     for f in pool:
         if seen[f["market_type"]] >= per_market:

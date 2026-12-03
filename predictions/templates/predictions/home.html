@@ -6,6 +6,8 @@
 {% block og_title %}MatchPro — football tips with a public record{% endblock %}
 {% block og_desc %}Model probabilities compared with bookmaker odds, and every tip graded after full time.{% endblock %}
 
+{% block top_banner %}{% endblock %}
+
 {% block content %}
 <div class="home-main">
 
@@ -18,6 +20,9 @@
         {% endif %}
         <div class="record-links"><a href="{% url 'results' %}">Full record</a> · <a href="{% url 'how_it_works' %}">How it works</a></div>
     </section>
+
+    {# One banner, under the record so proof comes first #}
+    {% include "predictions/_affiliate.html" with variant="mozzart-top" %}
 
     {% if top_picks %}
     <section class="top-picks" aria-labelledby="top-picks-h">
@@ -32,8 +37,8 @@
                 <div class="pick-row">
                     <span class="fx-chip">{{ f.label|short_pick }}</span>
                     <span class="pick-prob" title="The model's estimated chance that this pick wins. Not a guarantee.">{{ f.conf|pct }}%<small>win probability</small></span>
-                    {% if f.price %}<span class="pick-odds">{{ f.price|floatformat:2 }}<small>market odds</small></span>
-                    {% else %}<span class="pick-odds">{{ f.fair_odds|default:"—" }}<small>fair odds</small></span>{% endif %}
+                    {% if f.price %}<span class="pick-odds">{{ f.price|odds2 }}<small>market odds</small></span>
+                    {% else %}<span class="pick-odds">{{ f.fair_odds|odds2 }}<small>fair odds</small></span>{% endif %}
                     {% if f.is_value %}<span class="value-chip" title="Model probability × bookmaker odds gives an expected edge of at least {{ value_min_edge|floatformat:0 }}%">Value +{{ f.edge|floatformat:0 }}%</span>{% endif %}
                 </div>
                 <a class="fx-place-btn" href="https://record.mozzartaffiliates.com/_tmfJx4j5s0VPLtADCBD7VGNd7ZgqdRLk/1/" target="_blank" rel="nofollow sponsored noopener">Bet on Mozzart</a>

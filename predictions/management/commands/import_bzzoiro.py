@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from predictions.models import League, Team, Match, Prediction
-from predictions.market_picks import best_market_candidate
+from predictions import pick_engine
 
 logger = logging.getLogger(__name__)
 
@@ -311,6 +311,12 @@ class Command(BaseCommand):
             p.match_id: p for p in Prediction.objects.filter(match_id__in=match_ids, source="bzzoiro")
         }
 
+        # Odds-free selection: calibrated probability + information over the
+        # everyday hit rate (see predictions/pick_engine.py). Bookmaker prices
+        # are never read here.
+        calib = pick_engine.load_stats()
+        now_ts = timezone.now()
+
         preds_to_create, preds_to_update = [], []
         for row in rows:
             event = row.get("event") or {}
@@ -321,23 +327,26 @@ class Command(BaseCommand):
                 continue
 
             markets = row.get("markets") or {}
-            best = best_market_candidate(markets, event.get("home_team", ""), event.get("away_team", ""))
-            if best is None:
-                continue
-            market_type, prediction_text, probability = best
-
             match = match_by_event_id[eid]
             if not match.id:
                 continue
+            # A published pick is never rewritten once the match has kicked off,
+            # so the public record cannot be altered after the fact.
+            if existing_predictions.get(match.id) and match.kickoff <= now_ts:
+                continue
 
-            # Market probabilities from Bzzoiro are already 0-100 (e.g.
-            # prob_home: 65.0), unlike the old match_result-only code path
-            # which multiplied a separate 0-1 "model.confidence" field by
-            # 100. Using the winning candidate's own probability keeps the
-            # displayed confidence and the free/VIP split consistent with
-            # whichever market actually got picked.
-            confidence_pct = int(Decimal(str(probability)).to_integral_value(ROUND_HALF_UP))
-            implied_odds = (Decimal("100") / Decimal(str(probability))).quantize(Decimal("0.01")) if probability else Decimal("1.01")
+            best = pick_engine.choose_pick(
+                markets, event.get("home_team", ""), event.get("away_team", ""), calib
+            )
+            if best is None:
+                continue
+            market_type, prediction_text = best["market_type"], best["label"]
+            probability = best["probability"]  # calibrated, 0-100
+
+            # Stored confidence is the calibrated probability; "odds" is its fair
+            # price (100 / probability), a model number, not a bookmaker price.
+            confidence_pct = int(Decimal(str(round(probability, 2))).to_integral_value(ROUND_HALF_UP))
+            implied_odds = (Decimal("100") / Decimal(str(round(probability, 2)))).quantize(Decimal("0.01"))
 
             # All single-match tips are free now -- VIP is exclusively the
             # Accumulator feature, not a tier of individual picks.

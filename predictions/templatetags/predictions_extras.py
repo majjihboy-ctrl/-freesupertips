@@ -79,26 +79,111 @@ def league_logo_url(league):
     return reverse("league_logo", args=[ext]) if str(ext).isdigit() else ""
 
 
-_GENERIC_WORDS = {"fc", "cf", "sc", "afc", "ac", "cd", "fk", "sk", "club", "the", "de", "la", "el", "real"}
+# Words that carry no identity ("FC", "SC", "Real" ...). Dropped before a badge
+# code is derived so "FC Slovan Liberec" and "Slovan Liberec" get the same code.
+_GENERIC_WORDS = {
+    "fc", "cf", "sc", "afc", "ac", "cd", "ud", "fk", "sk", "sv", "vfl", "vfb", "tsv",
+    "rb", "ssc", "as", "us", "sl", "cp", "ca", "ce", "cr", "sd", "rc", "rcd", "ad",
+    "club", "the", "de", "la", "el", "of", "do", "da", "del", "di", "von", "and",
+    "1.", "1",
+}
+
+# Words that tell two clubs of the same town apart ("Dundee FC" vs "Dundee United").
+# They are kept so the badge differs: Dundee -> DUN, Dundee United -> DUU.
+_QUALIFIERS = {
+    "united", "city", "town", "rovers", "wanderers", "athletic", "albion", "county",
+    "rangers", "hotspur", "palace", "villa", "forest", "wednesday", "orient", "argyle",
+    "b", "ii", "iii", "u19", "u21", "u23", "women", "reserves",
+}
+
+# Familiar three-letter codes for clubs fans already know by them. Keys are
+# lower-cased ASCII names. Anything not listed falls back to the derived code.
+KNOWN_CODES = {
+    "arsenal": "ARS", "aston villa": "AVL", "bournemouth": "BOU", "brentford": "BRE",
+    "brighton & hove albion": "BHA", "brighton": "BHA", "burnley": "BUR", "chelsea": "CHE",
+    "crystal palace": "CRY", "everton": "EVE", "fulham": "FUL", "leeds united": "LEE",
+    "liverpool": "LIV", "liverpool fc": "LIV", "manchester city": "MCI",
+    "manchester united": "MUN", "newcastle united": "NEW", "nottingham forest": "NFO",
+    "sunderland": "SUN", "tottenham hotspur": "TOT", "tottenham": "TOT",
+    "west ham united": "WHU", "wolverhampton wanderers": "WOL", "wolves": "WOL",
+    "hull city": "HUL", "leicester city": "LEI", "ipswich town": "IPS",
+    "real madrid": "RMA", "fc barcelona": "BAR", "barcelona": "BAR",
+    "atletico madrid": "ATM", "real sociedad": "RSO", "villarreal": "VIL",
+    "athletic club": "ATH", "sevilla": "SEV", "real betis": "BET", "valencia": "VAL",
+    "celta vigo": "CEL", "getafe": "GET", "osasuna": "OSA", "girona": "GIR",
+    "mallorca": "MLL", "granada": "GRA", "almeria": "ALM", "cadiz": "CAD",
+    "bayern munich": "BAY", "borussia dortmund": "BVB", "rb leipzig": "RBL",
+    "bayer 04 leverkusen": "LEV", "eintracht frankfurt": "SGE", "vfl wolfsburg": "WOB",
+    "sc freiburg": "SCF", "fc augsburg": "AUG", "vfl bochum 1848": "BOC",
+    "1. fc kaiserslautern": "FCK", "juventus": "JUV", "inter": "INT", "ac milan": "MIL",
+    "napoli": "NAP", "as roma": "ROM", "lazio": "LAZ", "atalanta": "ATA",
+    "fiorentina": "FIO", "como": "COM", "cremonese": "CRE", "paris saint-germain": "PSG",
+    "olympique marseille": "OM", "olympique lyonnais": "OL", "as monaco": "MON",
+    "celtic": "CEL", "rangers": "RAN", "heart of midlothian": "HOM", "hibernian": "HIB",
+    "aberdeen": "ABE", "dundee fc": "DUN", "dundee": "DUN", "dundee united": "DUU",
+    "kilmarnock": "KIL", "motherwell": "MOT", "st. mirren": "STM", "st. johnstone": "STJ",
+    "falkirk fc": "FAL", "falkirk": "FAL", "benfica": "BEN", "sl benfica b": "BEB",
+    "sporting cp": "SCP", "sporting cp b": "SPB", "fc porto": "FCP",
+    "genk": "GNK", "gent": "GNT", "corinthians": "COR", "coritiba": "CFC",
+    "jong az": "JAZ", "jong ajax": "JAJ",
+}
 
 
 def _ascii(text):
     return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
 
 
-@register.filter
-def team_initials(team):
-    """Three-letter badge text built from the team NAME so that look-alike
-    clubs do not collide (Daegu FC -> DAE, Dundee FC -> DUN, Man United -> MUN,
-    Man City -> MCI). Used only when no crest image is available."""
-    name = _ascii(str(getattr(team, "name", team) or "")).strip()
-    words = [w for w in name.replace("-", " ").split() if w]
-    core = [w for w in words if w.lower().strip(".") not in _GENERIC_WORDS] or words
+def badge_code(name):
+    """Three-letter badge text for a club name. Deterministic, ASCII, and built so
+    look-alike clubs differ: the town word is kept and a qualifier ("United",
+    "B") is folded in instead of being thrown away."""
+    clean = _ascii(str(name or "")).strip()
+    if not clean:
+        return "?"
+    known = KNOWN_CODES.get(clean.lower())
+    if known:
+        return known
+
+    tokens = [re.sub(r"[^A-Za-z0-9]", "", w) for w in clean.replace("-", " ").split()]
+    tokens = [t for t in tokens if t]
+    def keep(t):
+        low = t.lower()
+        if low in _QUALIFIERS:
+            return True
+        return low not in _GENERIC_WORDS and not t.isdigit() and len(t) > 1
+
+    core = [t for t in tokens if keep(t)] or tokens
     if not core:
         return "?"
-    if len(core) == 1:
-        return core[0][:3].upper()
-    return (core[0][0] + core[-1][:2]).upper()
+
+    qualifier = next((t for t in core[1:] if t.lower() in _QUALIFIERS), None)
+    base = [t for t in core if t is not qualifier]
+    first = base[0] if base else core[0]
+
+    if qualifier:
+        # "Dundee United" -> DU + U, "Sporting CP B" -> SP + B
+        return (first[:2] + qualifier[0]).upper()
+    if len(base) >= 3:
+        return (base[0][0] + base[1][0] + base[2][0]).upper()
+    if len(base) == 2:
+        return (base[0][:2] + base[1][0]).upper()
+    return first[:3].upper()
+
+
+@register.filter
+def team_initials(team):
+    """Badge text for the fixture cards (used when no crest image loads)."""
+    return badge_code(getattr(team, "name", team))
+
+
+@register.filter
+def odds2(value):
+    """Decimal odds always with two decimals: 1.10, 1.30, 1.29. A missing value
+    renders as an em dash. Fixes the 1.1 / 1.3 vs 1.29 mismatch on the cards."""
+    try:
+        return f"{float(value):.2f}"
+    except (TypeError, ValueError):
+        return "\u2014"
 
 
 @register.filter

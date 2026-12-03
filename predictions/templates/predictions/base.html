@@ -128,8 +128,8 @@
 </div>
 {% endif %}
 
-{# Top affiliate banner - high visibility (Mozzart) #}
-{% include "predictions/_affiliate.html" with variant="mozzart-top" %}
+{# Top affiliate banner. Pages may override this block to place it lower (the home page puts it under the record strip). #}
+{% block top_banner %}{% include "predictions/_affiliate.html" with variant="mozzart-top" %}{% endblock %}
 
 {% block subnav %}{% endblock %}
 

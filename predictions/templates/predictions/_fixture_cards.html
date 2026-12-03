@@ -50,10 +50,10 @@
       <div class="fx-odds-block">
         {% if fixture.price %}
         <span class="fx-odds-label">Market odds</span>
-        <span class="fx-odds-value">{{ fixture.price|floatformat:2 }}</span>
+        <span class="fx-odds-value">{{ fixture.price|odds2 }}</span>
         {% else %}
         <span class="fx-odds-label" title="Price implied by the model's probability (100 ÷ probability). Bookmaker odds will differ.">Fair odds</span>
-        <span class="fx-odds-value">{{ fixture.fair_odds|default:"—" }}</span>
+        <span class="fx-odds-value">{{ fixture.fair_odds|odds2 }}</span>
         {% endif %}
       </div>
     </div>
