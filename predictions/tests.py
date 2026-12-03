@@ -208,14 +208,14 @@ class ViewsTests(TestCase):
             odds=decimal.Decimal("1.75"),
         )
         response = self.client.get(
-            reverse("match_tips", args=["free", self.match.pk])
-        )
+            reverse("match_tips", args=["free", self.match.pk]), follow=True
+        )  # legacy URL forwards to the slugged match page
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.context["predictions"]), 1)
 
     def test_match_tips_404s_when_no_tips_of_that_type(self):
         response = self.client.get(
-            reverse("match_tips", args=["free", self.match.pk])
+            reverse("match_tips", args=["free", self.match.pk]), follow=True
         )
         self.assertEqual(response.status_code, 404)
 
@@ -234,7 +234,7 @@ class SeoMetaTests(TestCase):
     """Link-preview and canonical tags must be absolute / query-free."""
 
     def test_og_image_is_absolute_and_canonical_has_no_query(self):
-        resp = self.client.get("/?day=tomorrow&market=btts&utm_source=fb")
+        resp = self.client.get("/?day=tomorrow&market=btts&utm_source=fb", follow=True)  # legacy URL 301s to /football-tips/tomorrow/btts/
         html = resp.content.decode()
         self.assertRegex(html, r'property="og:image" content="https?://[^"]+/static/[^"]*og-image[^"]*\.png"')
         self.assertRegex(html, r'name="twitter:image" content="https?://')

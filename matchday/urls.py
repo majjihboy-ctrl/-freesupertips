@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.urls import path, include
 from django.contrib.sitemaps.views import sitemap
-from predictions.sitemaps import PredictionSitemap, StaticViewSitemap, TipsListSitemap
+from predictions.sitemaps import MatchSitemap, StaticViewSitemap, TipsPagesSitemap
 from predictions.views import (
     RateLimitedLoginView,
     RateLimitedPasswordResetView,
@@ -19,9 +19,9 @@ from predictions.views import (
 )
 
 sitemaps = {
-    "predictions": PredictionSitemap,
+    "matches": MatchSitemap,
     "static": StaticViewSitemap,
-    "tips_list": TipsListSitemap,
+    "tips_pages": TipsPagesSitemap,
 }
 
 urlpatterns = [

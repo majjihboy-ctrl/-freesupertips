@@ -1,5 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import User
+from django.urls import reverse
+from django.utils.text import slugify
 import secrets
 
 # Avoids visually ambiguous characters (0/O, 1/I) so codes are easy to
@@ -142,6 +144,18 @@ class Match(models.Model):
 
     def __str__(self):
         return f"{self.home_team} vs {self.away_team}"
+
+    @property
+    def slug(self):
+        """SEO slug, e.g. tottenham-hotspur-vs-fulham-prediction-premier-league-03-12-2026.
+        Display-only: the numeric id in the URL is what identifies the match."""
+        from django.utils import timezone
+        when = timezone.localtime(self.kickoff).strftime("%d-%m-%Y") if self.kickoff else ""
+        text = f"{self.home_team} vs {self.away_team} prediction {self.league.name} {when}"
+        return slugify(text)[:120].strip("-")
+
+    def get_absolute_url(self):
+        return reverse("match_page", args=[self.pk, self.slug])
 
 
 class Prediction(models.Model):

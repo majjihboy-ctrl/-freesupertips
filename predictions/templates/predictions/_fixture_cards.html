@@ -8,7 +8,7 @@
   {% for fixture in group.fixtures %}
   {% with match=fixture.match %}
   <article class="fx-card {{ fixture.conf|conf_tier }}{% if not fixture.can_bet %} is-closed{% endif %}" data-match="{{ match.id }}" data-label="{{ fixture.label }}" data-kickoff="{{ match.kickoff|date:'c' }}" data-conf="{{ fixture.conf|pct }}" data-league="{{ group.league.pk }}">
-    <a class="fx-card-link" href="{% url 'match_tips' tip_type match.id %}">
+    <a class="fx-card-link" href="{{ match.get_absolute_url }}">
       <div class="fx-meta">
         <span>{{ match.kickoff|date:"H:i" }}</span>
         {% if match.is_local_derby %}<span class="derby-chip" title="Local derby: both clubs are from the same area">Local derby</span>{% endif %}
@@ -58,7 +58,7 @@
       </div>
     </div>
     {% if fixture.tips_count > 1 %}
-    <a class="fx-more" href="{% url 'match_tips' tip_type match.id %}">+{{ fixture.tips_count|add:"-1" }} more markets</a>
+    <a class="fx-more" href="{{ match.get_absolute_url }}">+{{ fixture.tips_count|add:"-1" }} more markets</a>
     {% endif %}
   </article>
   {% endwith %}

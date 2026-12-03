@@ -318,6 +318,12 @@ def accumulator(request):
 
 @never_cache
 def home(request):
+    # Old ?day=/?market= links forward permanently to their crawlable URLs.
+    legacy_day, legacy_market = request.GET.get("day"), request.GET.get("market")
+    if (legacy_day in _DAY_OFFSETS and legacy_day != "today") or (legacy_market in dict(MARKET_TABS) and legacy_market != "all"):
+        return redirect(tips_url(legacy_day if legacy_day in _DAY_OFFSETS else "today",
+                                 legacy_market if legacy_market in dict(MARKET_TABS) else "all"),
+                        permanent=True)
     data = _fixtures_context(request, "free", "home")
 
     today_start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
@@ -335,7 +341,7 @@ def home(request):
     # the first thing a visitor should see.
     data["live_matches"] = [m for m in live_qs if league_priority(m.league) <= TICKER_MAX_PRIORITY][:4]
 
-    data["top_picks"] = _top_picks(data["fixtures"])
+    data["top_picks"] = _top_picks(data["fixtures"], limit=3)
     data["record"] = _record_summary(30)
 
     data["banker"] = (
@@ -465,6 +471,12 @@ def _top_picks(fixtures, limit=5, per_market=2):
         seen[f["market_type"]] += 1
         if len(picked) == limit:
             break
+    # Variety first, but never leave the block short when more picks qualify.
+    for f in pool:
+        if len(picked) >= limit:
+            break
+        if f not in picked:
+            picked.append(f)
     return picked
 
 
@@ -495,19 +507,79 @@ def _record_summary(days=30):
     return out
 
 
-def _fixtures_context(request, tip_type, tabs_url_name, tabs_url_args=None):
+
+# ---- Crawlable list URLs (day and market pages) ----
+# Market and day tabs used to be ?market=/?day= query strings, which the
+# canonical tag strips, so Google could never index them. Each is now a real URL.
+MARKET_SLUGS = {
+    "1x2": "match_result",
+    "both-teams-to-score": "btts",
+    "over-under-goals": "over_under",
+    "corners": "corners",
+    "draw-no-bet": "draw_no_bet",
+    "correct-score": "score",
+}
+MARKET_SLUG_BY_KEY = {v: k for k, v in MARKET_SLUGS.items()}
+MARKET_TITLES = {
+    "all": "Football",
+    "match_result": "1X2 (match result)",
+    "btts": "Both teams to score",
+    "over_under": "Over/Under goals",
+    "corners": "Corners",
+    "draw_no_bet": "Draw no bet",
+    "score": "Correct score",
+}
+
+
+def _day_slug(offset, today):
+    if offset == 0:
+        return "today"
+    if offset == 1:
+        return "tomorrow"
+    return (today + timedelta(days=offset)).strftime("%A").lower()
+
+
+def tips_url(day_key="today", market_key="all", today=None):
+    """Canonical URL for a day (+ optional market) list page."""
+    today = today or timezone.localdate()
+    offset = _DAY_OFFSETS[day_key]
+    mslug = MARKET_SLUG_BY_KEY.get(market_key)
+    if offset == 0:
+        return reverse("tips_page", args=[mslug]) if mslug else reverse("home")
+    dslug = _day_slug(offset, today)
+    if mslug:
+        return reverse("tips_day_market", args=[dslug, mslug])
+    return reverse("tips_page", args=[dslug])
+
+
+def _resolve_day_slug(slug, today):
+    """'today' / 'tomorrow' / a weekday name -> a _DAY_OFFSETS key, or None."""
+    if slug == "today":
+        return "today"
+    if slug == "tomorrow":
+        return "tomorrow"
+    for key, off in _DAY_OFFSETS.items():
+        if off >= 2 and _day_slug(off, today) == slug:
+            return key
+    # A weekday name that is today or tomorrow resolves to that day.
+    for off, key in ((0, "today"), (1, "tomorrow")):
+        if (today + timedelta(days=off)).strftime("%A").lower() == slug:
+            return key
+    return None
+
+def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None, day_key=None, market_key=None):
     """Builds the day-tabs + market-tabs + fixtures list shared by the
     homepage and (for VIP, if ever reinstated) tips_list. tabs_url_name/
     tabs_url_args control which URL the tab links point back to, since the
     homepage and tips_list use different routes."""
     tabs_url_args = tabs_url_args or []
 
-    day_param = request.GET.get("day", "today")
+    day_param = day_key or request.GET.get("day", "today")
     if day_param not in _DAY_OFFSETS:
         day_param = "today"
     offset = _DAY_OFFSETS[day_param]
 
-    market_param = request.GET.get("market", "all")
+    market_param = market_key or request.GET.get("market", "all")
     if market_param not in dict(MARKET_TABS):
         market_param = "all"
 
@@ -515,10 +587,9 @@ def _fixtures_context(request, tip_type, tabs_url_name, tabs_url_args=None):
     active_date = today + timedelta(days=offset)
     active_day_label = _DAY_LABELS.get(offset, active_date.strftime("%A"))
 
-    base_url = reverse(tabs_url_name, args=tabs_url_args)
     day_tabs = [
         {
-            "url": f"{base_url}?day={key}&market={market_param}",
+            "url": tips_url(key, market_param, today),
             "label": _DAY_LABELS.get(off, (today + timedelta(days=off)).strftime("%a %d")),
             "active": key == day_param,
         }
@@ -526,7 +597,7 @@ def _fixtures_context(request, tip_type, tabs_url_name, tabs_url_args=None):
     ]
     market_tabs = [
         {
-            "url": f"{base_url}?day={day_param}&market={key}",
+            "url": tips_url(day_param, key, today),
             "label": label,
             "active": key == market_param,
         }
@@ -603,6 +674,7 @@ def _fixtures_context(request, tip_type, tabs_url_name, tabs_url_args=None):
         "day_tabs": day_tabs,
         "market_tabs": market_tabs,
         "market_param": market_param,
+        "day_param": day_param,
         "active_date": active_date,
         "active_day_label": active_day_label,
         "league_counts": league_counts,
@@ -628,7 +700,47 @@ def tips_list(request, tip_type):
     return render(request, "predictions/tips_list.html", context)
 
 
+def tips_page(request, first, second=None):
+    """Day and market list pages: /football-tips/tomorrow/, /football-tips/btts/,
+    /football-tips/saturday/over-under-goals/ ..."""
+    today = timezone.localdate()
+    if second is None:
+        if first in MARKET_SLUGS:
+            day_key, market_key = "today", MARKET_SLUGS[first]
+        else:
+            day_key, market_key = _resolve_day_slug(first, today), "all"
+            if day_key is None:
+                raise Http404("Unknown page")
+            if day_key == "today":
+                return redirect("home", permanent=True)
+            if _day_slug(_DAY_OFFSETS[day_key], today) != first:
+                return redirect(tips_url(day_key, "all", today), permanent=True)
+    else:
+        day_key = _resolve_day_slug(first, today)
+        if day_key is None or second not in MARKET_SLUGS:
+            raise Http404("Unknown page")
+        market_key = MARKET_SLUGS[second]
+        if day_key == "today" or _day_slug(_DAY_OFFSETS[day_key], today) != first:
+            return redirect(tips_url(day_key, market_key, today), permanent=True)
+
+    context = _fixtures_context(request, "free", day_key=day_key, market_key=market_key)
+    context["is_vip"] = _vip_status(request)
+    day_label = context["active_day_label"]
+    date_text = context["active_date"].strftime("%d %b %Y").lstrip("0")
+    market_title = MARKET_TITLES[market_key]
+    n = len(context["fixtures"])
+    context["page_h1"] = f"{market_title} predictions: {day_label.lower() if day_label in ('Today', 'Tomorrow') else day_label}, {date_text}"
+    context["page_title"] = f"{market_title} predictions {day_label.lower() if day_label in ('Today', 'Tomorrow') else day_label} ({date_text}) — MatchPro"
+    context["page_desc"] = (
+        f"{n} {market_title.lower()} football predictions for {date_text}. "
+        "Each pick shows the model's calibrated win probability, and every result is graded in public."
+    )
+    return render(request, "predictions/tips_list.html", context)
+
+
 def match_tips(request, tip_type, match_id):
+    """Legacy URL /tips/<type>/match/<id>/. Free tips forward permanently to the
+    slugged match page; the VIP variant keeps its access check."""
     if tip_type not in ("free", "vip"):
         return redirect("home")
 
@@ -639,6 +751,22 @@ def match_tips(request, tip_type, match_id):
     match = get_object_or_404(
         Match.objects.select_related("league", "home_team", "away_team"), pk=match_id
     )
+    if tip_type == "free":
+        return redirect(match.get_absolute_url(), permanent=True)
+    return _render_match(request, match, tip_type)
+
+
+def match_page(request, match_id, slug=""):
+    """/match/<id>/<slug>/ : the canonical, indexable page for a match."""
+    match = get_object_or_404(
+        Match.objects.select_related("league", "home_team", "away_team"), pk=match_id
+    )
+    if slug != match.slug:
+        return redirect(match.get_absolute_url(), permanent=True)
+    return _render_match(request, match, "free")
+
+
+def _render_match(request, match, tip_type):
     predictions = list(match.predictions.filter(tip_type=tip_type).order_by("-created_at"))
     if not predictions:
         raise Http404("No tips for this match.")

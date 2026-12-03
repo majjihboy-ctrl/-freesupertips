@@ -25,27 +25,27 @@
     {% include "predictions/_affiliate.html" with variant="mozzart-top" %}
 
     {% if top_picks %}
-    <section class="top-picks" aria-labelledby="top-picks-h">
-        <div class="section-header"><h2 id="top-picks-h">Top picks · {{ active_day_label }}</h2><span class="tz-note">Kick-off in {{ tz_label }}</span></div>
-        <div class="pick-grid">
+    <section class="pod" aria-labelledby="pod-h">
+        <div class="section-header"><h2 id="pod-h">Prediction of the day</h2><span class="tz-note">{{ active_day_label }} · kick-off in {{ tz_label }}</span></div>
+        <div class="pod-grid">
         {% for f in top_picks %}
-            <article class="pick-card{% if f.is_value %} is-value{% endif %}">
-                <a class="pick-card-link" href="{% url 'match_tips' tip_type f.match.id %}">
-                    <div class="pick-meta">{{ f.match.league.name }} · {{ f.match.kickoff|date:"H:i" }}</div>
-                    <div class="pick-teams">{{ f.match.home_team }} <span>vs</span> {{ f.match.away_team }}</div>
+            <article class="pod-card">
+                <a class="pod-link" href="{{ f.match.get_absolute_url }}">
+                    <div class="pod-meta">{{ f.match.league.name }} · {{ f.match.kickoff|date:"H:i" }}</div>
+                    <div class="pod-teams">
+                        <div class="pod-team">{% include "predictions/_crest.html" with team=f.match.home_team %}<span>{{ f.match.home_team }}</span></div>
+                        <span class="pod-vs">vs</span>
+                        <div class="pod-team">{% include "predictions/_crest.html" with team=f.match.away_team %}<span>{{ f.match.away_team }}</span></div>
+                    </div>
+                    <div class="pod-pick"><small>Prediction</small><strong>{{ f.label }}</strong></div>
                 </a>
-                <div class="pick-row">
-                    <span class="fx-chip">{{ f.label|short_pick }}</span>
-                    <span class="pick-prob" title="The model's estimated chance that this pick wins. Not a guarantee.">{{ f.conf|pct }}%<small>win probability</small></span>
-                    {% if f.price %}<span class="pick-odds">{{ f.price|odds2 }}<small>market odds</small></span>
-                    {% else %}<span class="pick-odds">{{ f.fair_odds|odds2 }}<small>fair odds</small></span>{% endif %}
-                    {% if f.is_value %}<span class="value-chip" title="Model probability × bookmaker odds gives an expected edge of at least {{ value_min_edge|floatformat:0 }}%">Value +{{ f.edge|floatformat:0 }}%</span>{% endif %}
+                <div class="pod-foot">
+                    <span class="pod-prob" title="The model's estimated chance that this pick wins. Not a guarantee.">{{ f.conf|pct }}%<small>win probability</small></span>
+                    <a class="pod-btn" href="{{ f.match.get_absolute_url }}">View prediction</a>
                 </div>
-                <a class="fx-place-btn" href="https://record.mozzartaffiliates.com/_tmfJx4j5s0VPLtADCBD7VGNd7ZgqdRLk/1/" target="_blank" rel="nofollow sponsored noopener">Bet on Mozzart</a>
             </article>
         {% endfor %}
         </div>
-        <p class="fine-print">Check the live price at your bookmaker before you bet. 18+ · Gamble responsibly.</p>
     </section>
     {% endif %}
 

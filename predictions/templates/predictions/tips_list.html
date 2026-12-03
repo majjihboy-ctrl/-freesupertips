@@ -1,9 +1,12 @@
 {% extends "predictions/base.html" %}
 
-{% block title %}{{ tip_type|upper }} Tips — MatchPro{% endblock %}
+{% block title %}{% if page_title %}{{ page_title }}{% else %}Football tips — MatchPro{% endif %}{% endblock %}
+{% block meta_desc %}{% if page_desc %}{{ page_desc }}{% else %}Football tips from a probability model, with every result graded in public.{% endif %}{% endblock %}
+{% block og_title %}{% if page_title %}{{ page_title }}{% else %}MatchPro{% endif %}{% endblock %}
+{% block og_desc %}{% if page_desc %}{{ page_desc }}{% else %}Football tips with model probabilities and a public record.{% endif %}{% endblock %}
 
 {% block content %}
-<div class="page-title">{{ tip_type|capfirst }} Football Prediction — {{ active_date|date:"D, M jS, Y" }}</div>
+<h1 class="page-title">{% if page_h1 %}{{ page_h1 }}{% else %}Football predictions — {{ active_date|date:"D, M jS, Y" }}{% endif %}</h1>
 
 <p class="tz-note">Kick-off times in {{ tz_label }}</p>
 <div class="day-tabs-wrap">

@@ -47,7 +47,7 @@
     {% for r in rows %}
       {% with m=r.match %}
       <li>
-        <a class="calls-row" href="{% url 'match_tips' 'free' m.id %}">
+        <a class="calls-row" href="{{ m.get_absolute_url }}">
           <div class="calls-when">
             <strong>{{ m.kickoff|localtime|date:"H:i" }}</strong>
             {% if show_dates %}<span>{{ m.kickoff|localtime|date:"D d/m" }}</span>{% endif %}
