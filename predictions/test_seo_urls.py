@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from predictions.models import Match, Prediction
 from predictions.tests import _make_match
+from predictions.test_utils import freeze_clock
 from predictions.views import tips_url
 
 
@@ -19,6 +20,7 @@ def _tip(match, label="Over 2.5 Goals", market="over_under", conf=80):
 
 class DayAndMarketUrlTests(TestCase):
     def setUp(self):
+        freeze_clock(self)
         cache.clear()
 
     def test_legacy_query_urls_forward_permanently(self):
@@ -74,6 +76,7 @@ class DayAndMarketUrlTests(TestCase):
 
 class SlugMatchPageTests(TestCase):
     def setUp(self):
+        freeze_clock(self)
         cache.clear()
         self.match = _make_match(kickoff=timezone.now() + timedelta(hours=3))
         _tip(self.match)
@@ -114,6 +117,7 @@ class SlugMatchPageTests(TestCase):
 
 class PredictionOfTheDayTests(TestCase):
     def setUp(self):
+        freeze_clock(self)
         cache.clear()
         for i in range(5):
             m = _make_match(kickoff=timezone.now() + timedelta(hours=2 + i))

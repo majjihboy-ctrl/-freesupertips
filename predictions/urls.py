@@ -5,6 +5,7 @@ urlpatterns = [
     path("", views.home, name="home"),
     path("tips/<str:tip_type>/", views.tips_list, name="tips_list"),
     path("tips/<str:tip_type>/match/<int:match_id>/", views.match_tips, name="match_tips"),
+    path("staff/pick-report/", views.pick_report, name="pick_report"),
     path("tips/detail/<int:pk>/", views.tip_detail, name="tip_detail"),
     path("match/<int:match_id>/<slug:slug>/", views.match_page, name="match_page"),
     path("football-tips/<slug:first>/", views.tips_page, name="tips_page"),

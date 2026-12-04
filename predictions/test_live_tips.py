@@ -180,6 +180,8 @@ class EndpointTests(Base):
         r.assert_not_called()
 
     def test_tip_cards_carry_the_hooks(self):
+        from predictions.test_utils import freeze_clock
+        freeze_clock(self)  # "30 minutes from now" must still be today
         m = self.match("24", minutes_ago=-30)
         Prediction.objects.create(match=m, tip_type="free", prediction="Home Win",
                                   odds=decimal.Decimal("1.75"), confidence=70)

@@ -1522,3 +1522,20 @@ def team_logo(request, ext):
 
 def league_logo(request, ext):
     return _proxy_logo("league", ext)
+
+
+def pick_report(request):
+    """Staff-only plain-text backtest, so it can be run from a browser.
+    /staff/pick-report/?days=120 (default 120, max 365 to stay inside the
+    serverless time limit). Anyone who is not staff gets a 404."""
+    if not (request.user.is_authenticated and request.user.is_staff):
+        raise Http404()
+    from .pick_backtest import run_report
+    try:
+        days = max(14, min(int(request.GET.get("days", 120)), 365))
+    except ValueError:
+        days = 120
+    response = HttpResponse("\n".join(run_report(days)), content_type="text/plain; charset=utf-8")
+    response["Cache-Control"] = "no-store"
+    response["X-Robots-Tag"] = "noindex"
+    return response

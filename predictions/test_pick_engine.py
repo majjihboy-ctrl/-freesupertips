@@ -109,3 +109,21 @@ class HomeLayoutTests(TestCase):
     def test_banner_still_on_other_pages(self):
         html = self.client.get(reverse("results")).content.decode()
         self.assertIn("aff-frame--banner", html)
+
+
+class PickReportPageTests(TestCase):
+    def test_hidden_from_the_public(self):
+        self.assertEqual(self.client.get("/staff/pick-report/").status_code, 404)
+
+    def test_hidden_from_non_staff(self):
+        from django.contrib.auth.models import User
+        self.client.force_login(User.objects.create_user("u", password="x"))
+        self.assertEqual(self.client.get("/staff/pick-report/").status_code, 404)
+
+    def test_staff_get_plain_text_report(self):
+        from django.contrib.auth.models import User
+        self.client.force_login(User.objects.create_user("boss", password="x", is_staff=True))
+        r = self.client.get("/staff/pick-report/?days=30")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r["Content-Type"], "text/plain; charset=utf-8")
+        self.assertIn("need 100+", r.content.decode())   # empty test database
