@@ -97,7 +97,7 @@ class LiveEndpointTests(TestCase):
     def _leg(self, ext, status="scheduled", label="Over 1.5 Goals", market="over_under"):
         match = Match.objects.create(league=self.league, home_team=self.home, away_team=self.away,
                                      external_id=ext, status=status, kickoff=timezone.now())
-        mb, _ = Multibet.objects.get_or_create(day=timezone.localdate(), tab="mix", number=1,
+        mb, _ = Multibet.objects.get_or_create(day=timezone.localdate(), tab="banker", number=1,
                                                defaults={"combined_odds": decimal.Decimal("4.20")})
         return MultibetLeg.objects.create(multibet=mb, match=match, market_type=market, label=label,
                                           probability=70, odds=decimal.Decimal("1.43"))

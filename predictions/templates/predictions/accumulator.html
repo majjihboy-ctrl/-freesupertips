@@ -2,7 +2,7 @@
 {% load static predictions_extras %}
 
 {% block title %}Daily Multibets — MatchPro{% endblock %}
-{% block meta_desc %}Today's free multibets — accumulators of short-priced picks (no leg above 1.4) with combined odds between 4 and 5. A match can appear in more than one multibet with a different pick each time. Ready to place on Mozzart or your preferred bookie.{% endblock %}
+{% block meta_desc %}Today's multibets built from probability, not odds: 2-leg Bankers, 3-4 leg Standard slips and 5-leg Long shots, with the fair price and the price worth playing at on every slip.{% endblock %}
 
 {% block content %}
 <div class="page-title">
@@ -11,7 +11,7 @@
     <span class="acca-fold-badge">{{ multibets|length }} MULTIBET{{ multibets|length|pluralize }}</span>
     {% endif %}
 </div>
-<p class="acca-sub">Free daily multibets · combined odds {{ min_odds|floatformat:0 }}–{{ max_odds|floatformat:0 }} · one pick per match in each multibet{% if active_tab == 'mega' %} · combines every market, up to 30 selections{% endif %}</p>
+<p class="acca-sub">{% if tier %}{{ tier.blurb }} · one pick per match · built from probability, not from an odds target{% else %}Retired tab (history only){% endif %}</p>
 {% if is_admin and is_today %}
 <form method="post" style="margin:.4rem 0 .8rem;">
     {% csrf_token %}
@@ -61,7 +61,7 @@
     <a class="mb-overview-row" href="#multibet-{{ mb.number }}">
         <span>{{ mb.number }}</span>
         <span>{{ mb.legs|length }}</span>
-        <strong>{{ mb.combined_odds|floatformat:2 }}</strong>
+        <strong>{{ mb.price.headline|floatformat:2 }}</strong>
         <span>~{{ mb.combined_probability|floatformat:0 }}%</span>
         <span class="mb-risk mb-risk--{{ mb.risk.css }}">{{ mb.risk.label }}</span>
     </a>
@@ -87,12 +87,18 @@
     </div>
 
     <div class="mb-stats">
-        <div class="mb-stat"><small>Combined odds</small><strong>{{ mb.combined_odds|floatformat:2 }}</strong></div>
+        <div class="mb-stat"><small>{% if mb.price.basis == 'market' %}Market odds{% else %}Fair odds{% endif %}</small><strong>{{ mb.price.headline|floatformat:2 }}</strong></div>
         <div class="mb-stat"><small>Model probability</small><strong>~{{ mb.combined_probability|floatformat:'-1' }}%</strong></div>
-        <div class="mb-stat"><small>Expected to land</small><strong>about 1 in {{ mb.risk.one_in }}</strong></div>
+        <div class="mb-stat"><small>Expected to land</small><strong>{{ mb.risk.expected }}</strong></div>
         <span class="mb-risk mb-risk--{{ mb.risk.css }}">{{ mb.risk.label }}</span>
     </div>
     {% if mb.weakest %}<p class="mb-weakest">Weakest leg: {{ mb.weakest.match.home_team }} vs {{ mb.weakest.match.away_team }} — {{ mb.weakest.label }} ({{ mb.weakest.probability|floatformat:0 }}%){% if mb.risk.many_legs %} · {{ mb.legs|length }} legs means one slip-up ends it{% endif %}</p>{% endif %}
+
+    {% if mb.price.basis == 'market' %}
+    <p class="mb-worth">{% if mb.price.edge is not None and mb.price.edge >= 0 %}At the bookmaker price this slip has an estimated edge of +{{ mb.price.edge|floatformat:0 }}%.{% else %}At the bookmaker price this slip has no edge ({{ mb.price.edge|floatformat:0 }}%): the margin outweighs the model.{% endif %}</p>
+    {% elif mb.price.worth_odds %}
+    <p class="mb-worth">Play it only if your bookmaker pays <strong>{{ mb.price.worth_odds|floatformat:2 }}</strong> or better ({{ worth_margin_pct }}% over the fair price). Below that, the bookmaker's margin beats the model.</p>
+    {% endif %}
 
     <details class="mb-legs"{% if forloop.first or is_admin %} open{% endif %}>
     <summary>{{ mb.legs|length }} selection{{ mb.legs|length|pluralize }}</summary>
@@ -125,7 +131,7 @@
         {% if mb.source == "reconstructed" %}<p class="betslip-legal">Rebuilt after the games from the day’s pre-match model data with the same rules; not necessarily the exact multibets shown that day.</p>{% endif %}
         {% else %}
         <div class="betslip-actions">
-            <button type="button" class="btn-copy-selections" data-text="{{ active_tab_label }} Multibet #{{ mb.number }}&#10;&#10;{% for leg in mb.legs %}{{ leg.match.home_team }} vs {{ leg.match.away_team }} — {{ leg.label }} ({{ leg.probability|floatformat:0 }}%){% if not forloop.last %}&#10;{% endif %}{% endfor %}&#10;&#10;Combined odds: {{ mb.combined_odds|floatformat:2 }} · ~{{ mb.combined_probability|floatformat:'-1' }}% model prob&#10;&#10;From MatchPro">
+            <button type="button" class="btn-copy-selections" data-text="{{ active_tab_label }} Multibet #{{ mb.number }}&#10;&#10;{% for leg in mb.legs %}{{ leg.match.home_team }} vs {{ leg.match.away_team }} — {{ leg.label }} ({{ leg.probability|floatformat:0 }}%){% if not forloop.last %}&#10;{% endif %}{% endfor %}&#10;&#10;{% if mb.price.basis == 'market' %}Market odds{% else %}Fair odds{% endif %}: {{ mb.price.headline|floatformat:2 }} · ~{{ mb.combined_probability|floatformat:'-1' }}% model prob{% if mb.price.basis != 'market' and mb.price.worth_odds %} · play at {{ mb.price.worth_odds|floatformat:2 }}+{% endif %}&#10;&#10;From MatchPro">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                 <span>Copy selections</span>
             </button>
@@ -150,20 +156,19 @@
 </div>
 {% endfor %}
 
-{% if is_today and multibets|length < multibet_target %}
+{% if is_today and tier %}
 <p class="disclaimer" style="margin-top:1rem;">
-    Only {{ multibets|length }} {% if active_tab != 'mix' %}{{ active_tab_label }} {% endif %}multibet{{ multibets|length|pluralize }} could be built today from safe picks — the number varies by day and market, and more may appear as today’s fixtures update.
+    {{ multibets|length }} {{ active_tab_label }} slip{{ multibets|length|pluralize }} today. A slip is only published when enough legs clear {{ min_conf|floatformat:0 }}% model probability, so the number varies by day and more may appear as fixtures update.
 </p>
 {% endif %}
 
 <p class="disclaimer" style="margin-top:1.25rem;">
-    Every selection is at or above {{ min_conf }}% model confidence and priced at 1.4 or less, and a match is never used twice in the same multibet (it can appear in others with a different pick). Odds are bookmaker consensus prices at the time the multibets were built; odds marked ~ are model-implied where no bookmaker price was available. Your bookmaker’s prices may differ.
-    Combined odds assume independence — multibets are higher risk than singles. {% if is_admin %}A multibet is marked lost as soon as one leg loses; corner legs are graded from the match’s reported corner count, and show as unverified until the API reports it.{% endif %} 18+ Gamble responsibly.
+    Probabilities are calibrated against our own graded history, not taken from bookmakers. The fair price is 100 ÷ the combined probability; a bookmaker's price must beat it by more than their margin before a slip is worth playing. Legs are multiplied as if independent, so the real chance is usually a little lower. Every accumulator is higher risk than a single. {% if is_admin %}A multibet is marked lost as soon as one leg loses; corner legs are graded from the match’s reported corner count, and show as unverified until the API reports it.{% endif %} 18+ Gamble responsibly.
 </p>
 {% else %}
 <div class="empty-cell" style="padding:3rem 1.5rem;">
     <div class="empty-title">No {% if active_tab != 'mix' %}{{ active_tab_label }} {% endif %}multibets {% if is_today %}today{% else %}for {{ day|date:"D j M" }}{% endif %}</div>
-    <div class="empty-sub">{% if is_today %}We only publish a multibet when enough safe picks (above 55% confidence, no single leg priced over 1.4) can reach combined odds of 4–5. Nothing qualifies in this market right now — try another tab or check back after the next import.{% else %}No multibets were saved for this day and there isn’t enough match data left to rebuild them.{% endif %}</div>
+    <div class="empty-sub">{% if is_today %}We only publish a slip when enough legs clear {{ min_conf|floatformat:0 }}% model probability. {% if tier %}Nothing qualifies for {{ active_tab_label }} right now{% else %}Nothing to show{% endif %} — try another tab or check back after the next import.{% else %}No multibets were saved for this day and there isn’t enough match data left to rebuild them.{% endif %}</div>
 </div>
 {% endif %}
 {% endblock %}

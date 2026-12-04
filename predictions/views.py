@@ -255,9 +255,10 @@ def accumulator(request):
     results, grading or history anywhere in the page.
     """
     is_admin = _is_admin(request)
-    tab = request.GET.get("tab", "mix")
-    if tab not in mbs.TAB_MARKET:
-        tab = "mix"
+    tab = request.GET.get("tab", mbs.DEFAULT_TAB)
+    live_tabs = {slug for slug, _l, _m in mbs.TABS}
+    if tab not in live_tabs and not (is_admin and tab in mbs.TAB_MARKET):
+        tab = mbs.DEFAULT_TAB  # retired tabs are history-only, for admins
     today = timezone.localdate()
     day = mbs.parse_day(request.GET.get("date")) if is_admin else today
     base = reverse("accumulator")
@@ -268,11 +269,11 @@ def accumulator(request):
         counts = mbs.rebuild_today()
         messages.success(request, "Rebuilt today's multibets: " + ", ".join(
             f"{mbs.TAB_LABEL[t]} {n}" for t, n in counts.items()))
-        return redirect(base + ("?tab=" + tab if tab != "mix" else ""))
+        return redirect(base + ("?tab=" + tab if tab != mbs.DEFAULT_TAB else ""))
 
     def link(tab_slug, day_value):
         params = []
-        if tab_slug != "mix":
+        if tab_slug != mbs.DEFAULT_TAB:
             params.append(f"tab={tab_slug}")
         if day_value != today:
             params.append(f"date={day_value.isoformat()}")
@@ -305,6 +306,8 @@ def accumulator(request):
         "min_odds": mbs.tab_odds_window(tab)[0],
         "max_odds": mbs.tab_odds_window(tab)[1],
         "min_conf": mbs.tab_min_confidence(tab),
+        "tier": mbs.TIERS.get(tab),
+        "worth_margin_pct": round((mbs.WORTH_PLAYING_MARGIN - 1) * 100),
         "is_vip": _vip_status(request),
         "tabs": tabs,
         "days": days if is_admin else [],

@@ -41,67 +41,34 @@ class AccumulatorViewTests(TestCase):
                 odds=decimal.Decimal("1.50"), confidence=70, markets=_markets(rng),
             )
 
-    def test_page_shows_distinct_multibets_without_forcing_a_count(self):
+    def test_default_tab_is_the_banker_tier(self):
         response = self.client.get(reverse("accumulator"))
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["active_tab"], "banker")
         multibets = response.context["multibets"]
-        self.assertTrue(1 <= len(multibets) <= 10)   # up to 10, never forced
-        seen = set()
+        self.assertTrue(1 <= len(multibets) <= 3)   # never forced, at most 3
+        seen_matches = set()
         for mb in multibets:
             ids = [leg["match_id"] for leg in mb["legs"]]
-            self.assertEqual(len(ids), len(set(ids)))
-            picks = {(leg["match_id"], leg["market_type"], leg["label"]) for leg in mb["legs"]}
-            self.assertFalse(seen & picks, "same pick used in two multibets")
-            seen |= picks
-            self.assertTrue(1 <= len(ids) <= 20)
-            self.assertTrue(all(float(leg["odds"]) <= 1.4 for leg in mb["legs"]))
-            self.assertTrue(4.0 <= mb["combined_odds"] <= 5.0)
+            self.assertEqual(len(ids), 2)
+            self.assertFalse(seen_matches & set(ids), "a match is used once per tier")
+            seen_matches |= set(ids)
+            self.assertTrue(all(leg["probability"] >= 80 for leg in mb["legs"]))
+            product = 1.0
+            for leg in mb["legs"]:
+                product *= leg["probability"] / 100.0
+            self.assertAlmostEqual(mb["combined_probability"], product * 100, delta=0.2)
+            # odds-free price: fair odds are 100 / combined probability
+            self.assertAlmostEqual(mb["price"]["fair_odds"], 100 / mb["combined_probability"], delta=0.02)
         self.assertContains(response, "Multibet #1")
         self.assertContains(response, "Place on 22Bet")
         self.assertContains(response, "Place on Mozzart")
 
-    def test_every_tab_obeys_the_rules_and_single_market_tabs_stay_pure(self):
-        expected_market = {"1x2": "match_result", "gg": "btts", "goals": "over_under",
-                           "corners": "corners", "dnb": "draw_no_bet"}
-        built = 0
-        for tab, market in expected_market.items():
+    def test_retired_and_unknown_tabs_fall_back_to_banker_for_the_public(self):
+        for tab in ("mega", "gg", "mix", "nonsense"):
             response = self.client.get(reverse("accumulator"), {"tab": tab})
             self.assertEqual(response.status_code, 200)
-            self.assertTrue(any(t["active"] and t["slug"] == tab for t in response.context["tabs"]))
-            seen = set()
-            for mb in response.context["multibets"]:
-                built += 1
-                ids = [leg["match_id"] for leg in mb["legs"]]
-                self.assertEqual(len(ids), len(set(ids)))
-                picks = {(leg["match_id"], leg["market_type"], leg["label"]) for leg in mb["legs"]}
-                self.assertFalse(seen & picks, "same pick used in two multibets")
-                seen |= picks
-                self.assertGreaterEqual(len(ids), 2)
-                self.assertTrue(4.0 <= mb["combined_odds"] <= 5.0)
-                self.assertTrue(all(leg["market_type"] == market for leg in mb["legs"]),
-                                f"{tab}: mixed markets in one multibet")
-        self.assertGreater(built, 0)
-
-    def test_mega_tab_only_appears_when_safe_legs_can_reach_it(self):
-        # Mega combines every market (up to 30 legs) under the same 1.4 ceiling;
-        # it is allowed to be empty -- nothing is forced.
-        response = self.client.get(reverse("accumulator"), {"tab": "mega"})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual((response.context["min_odds"], response.context["max_odds"]), (200.0, 250.0))
-        seen = set()
-        for mb in response.context["multibets"]:
-            ids = [leg["match_id"] for leg in mb["legs"]]
-            picks = {(leg["match_id"], leg["market_type"], leg["label"]) for leg in mb["legs"]}
-            self.assertFalse(seen & picks, "same pick used in two multibets")
-            seen |= picks
-            self.assertTrue(200 <= mb["combined_odds"] <= 250)
-            self.assertTrue(len(ids) <= 30)
-            self.assertTrue(all(float(leg["odds"]) <= 1.4 for leg in mb["legs"]))
-
-    def test_unknown_tab_falls_back_to_mix(self):
-        response = self.client.get(reverse("accumulator"), {"tab": "nonsense"})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["active_tab"], "mix")
+            self.assertEqual(response.context["active_tab"], "banker", tab)
 
     def test_page_renders_when_there_are_no_fixtures(self):
         Prediction.objects.all().delete()
@@ -122,7 +89,65 @@ class AccumulatorViewTests(TestCase):
         self.assertEqual(html.count('<details class="mb-legs"'), n)
         self.assertEqual(html.count(" open>"), 1)  # only the first card opens by default for the public
         self.assertIn("Expected to land", html)
-        self.assertRegex(html, r"(Medium|High|Very high) risk")
+        self.assertRegex(html, r"(Moderate|High|Very high) risk")
+        self.assertIn("Fair odds", html)
+        self.assertIn("Play it only if your bookmaker pays", html)
         self.assertIn("Weakest leg:", html)
         # no results leak to the public page
         self.assertNotIn("result-badge", html)
+
+
+class TierRulesTests(TestCase):
+    """Standard and Long shot need legs from more than one league (two per
+    league at most), so this slate spreads 90 matches across 9 leagues."""
+
+    def setUp(self):
+        rng = random.Random(11)
+        today = timezone.localtime().date()
+        day_start = timezone.make_aware(datetime.combine(today, datetime.min.time()))
+        leagues = [League.objects.create(name=f"League {k}", country="X") for k in range(9)]
+        for i in range(90):
+            league = leagues[i % 9]
+            home = Team.objects.create(name=f"Home {i}", short_name=f"H{i:02d}", league=league)
+            away = Team.objects.create(name=f"Away {i}", short_name=f"A{i:02d}", league=league)
+            match = Match.objects.create(
+                league=league, home_team=home, away_team=away, status="scheduled",
+                kickoff=day_start + timedelta(hours=1, minutes=i % 23),
+            )
+            markets = {
+                "over_under": {"prob_over_15": rng.uniform(70, 94), "prob_over_25": rng.uniform(40, 70),
+                               "prob_over_35": rng.uniform(15, 40)},
+                "draw_no_bet": {"prob_home": rng.uniform(55, 92)},
+                "btts": {"prob_yes": rng.uniform(35, 70)},
+            }
+            Prediction.objects.create(match=match, source="bzzoiro", tip_type="free",
+                                      prediction="Home Win", odds=decimal.Decimal("1.50"),
+                                      confidence=70, markets=markets)
+
+    def _slips(self, tab):
+        return self.client.get(reverse("accumulator"), {"tab": tab}).context["multibets"]
+
+    def test_tier_sizes_floors_and_independence(self):
+        spec = {"banker": ((2,), 80, 3), "standard": ((3, 4), 72, 3), "longshot": ((5,), 70, 2)}
+        for tab, (sizes, floor, max_slips) in spec.items():
+            slips = self._slips(tab)
+            self.assertTrue(1 <= len(slips) <= max_slips, f"{tab}: {len(slips)} slips")
+            used = set()
+            for mb in slips:
+                self.assertIn(len(mb["legs"]), sizes, tab)
+                ids = {leg["match_id"] for leg in mb["legs"]}
+                self.assertEqual(len(ids), len(mb["legs"]))
+                self.assertFalse(used & ids, f"{tab}: a match is reused across slips")
+                used |= ids
+                self.assertTrue(all(leg["probability"] >= floor for leg in mb["legs"]), tab)
+                per_league = {}
+                for leg in mb["legs"]:
+                    lg = Match.objects.get(pk=leg["match_id"]).league_id
+                    per_league[lg] = per_league.get(lg, 0) + 1
+                self.assertLessEqual(max(per_league.values()), 2, f"{tab}: >2 legs from one league")
+
+    def test_risk_gets_blunter_as_legs_grow(self):
+        banker = self._slips("banker")[0]["risk"]["css"]
+        longshot = self._slips("longshot")[0]["risk"]["css"]
+        order = ["medium", "high", "very-high"]
+        self.assertLessEqual(order.index(banker), order.index(longshot))
