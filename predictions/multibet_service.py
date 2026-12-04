@@ -17,12 +17,24 @@ from .market_data import market_odds_for_leg
 from .market_picks import extract_family_selections, extract_market_candidates
 from .models import Multibet, MultibetLeg, Prediction
 from .multibets import assemble_multibets, assemble_targeted
+from .multibet_tiers import TIERS, assemble_tier, WORTH_PLAYING_MARGIN
+from . import pick_engine
 
 ACCA_MIN_CONFIDENCE = 55
 HISTORY_DAYS = 14  # how far back the page lets people browse / reconstruct
 
-# (slug, label, market_type or None for the mix)
+# Page tabs: probability tiers (see multibet_tiers.py). The third value is
+# None because a tier mixes markets.
 TABS = [
+    ("banker", "Banker", None),
+    ("standard", "Standard", None),
+    ("longshot", "Long shot", None),
+]
+DEFAULT_TAB = "banker"
+
+# Retired tabs of the old "combined odds 4-5" builder. They are no longer built
+# or shown, but their saved rows still grade and appear in admin history.
+LEGACY_TABS = [
     ("mix", "Mix", None),
     ("1x2", "1X2", "match_result"),
     ("gg", "GG (BTTS)", "btts"),
@@ -42,8 +54,8 @@ TABS = [
 MEGA = {"min_odds": 200.0, "max_odds": 250.0, "target_odds": 222.64,
         "target_legs": 24, "max_legs": 30, "count": 3, "min_confidence": 50,
         "max_leg_odds": 1.4}
-TAB_MARKET = {slug: market for slug, _label, market in TABS}
-TAB_LABEL = {slug: label for slug, label, _market in TABS}
+TAB_MARKET = {slug: market for slug, _label, market in TABS + LEGACY_TABS}
+TAB_LABEL = {slug: label for slug, label, _market in TABS + LEGACY_TABS}
 
 _NOT_PLAYED = {"postponed", "cancelled", "canceled", "abandoned"}
 
@@ -174,6 +186,38 @@ def _day_bounds(day):
     return start, start + timedelta(days=1)
 
 
+def _build_tier(tab, qs):
+    """Options for a probability tier: every gradable selection with its
+    CALIBRATED probability (our own history, no bookmaker odds), then
+    assemble_tier() picks the legs. A real market price is attached where the
+    feed has one, only so the slip can show a true combined price."""
+    stats = pick_engine.load_stats()
+    seen_matches, options = set(), []
+    for prediction in qs:
+        if prediction.match_id in seen_matches:
+            continue
+        seen_matches.add(prediction.match_id)
+        match = prediction.match
+        home, away = match.home_team, match.away_team
+        for mtype, label, raw in extract_family_selections(prediction.markets, home, away):
+            if mtype not in pick_engine.GRADABLE_MARKETS:
+                continue
+            cls = pick_engine.selection_class(mtype, label, str(home), str(away))
+            if cls is None:
+                continue
+            option = {
+                "match_id": prediction.match_id, "match": match, "league_id": match.league_id,
+                "market_type": mtype, "label": label,
+                "probability": pick_engine.calibrated(raw, cls, stats),
+                "kickoff": match.kickoff,
+            }
+            price = market_odds_for_leg(match.market_odds, mtype, label)
+            if price:
+                option["odds"], option["odds_source"] = price, "market"
+            options.append(option)
+    return assemble_tier(options, tab)
+
+
 def build_multibets(market_type=None, day=None, upcoming_only=True, tab=None):
     """Fresh multibets for `day` (default today). With upcoming_only=True only
     matches that are still "scheduled" are used (the live page); with False
@@ -188,6 +232,9 @@ def build_multibets(market_type=None, day=None, upcoming_only=True, tab=None):
         qs = qs.filter(match__status="scheduled")
     else:
         qs = qs.exclude(match__status__in=list(_NOT_PLAYED))
+
+    if tab in TIERS:
+        return _build_tier(tab, qs)
 
     seen_matches = set()
     options = []
@@ -340,19 +387,44 @@ def get_multibets(day, tab):
 
 
 def risk_profile(probability, n_legs):
-    """Plain-language risk for a multibet from the model's COMBINED probability.
-    The probability multiplies the legs as if independent, so it flatters
+    """Plain-language risk from the model's COMBINED probability. The
+    probability multiplies the legs as if independent, so it flatters
     multibets; the labels are deliberately blunt. `one_in` is how often the
-    multibet is expected to land ("about 1 in 4")."""
+    slip is expected to land ("about 1 in 4")."""
     p = float(probability or 0)
     one_in = max(2, round(100.0 / p)) if p > 0 else None
-    if p >= 35:
-        label, css = "Medium risk", "medium"
-    elif p >= 22:
+    # "1 in 2" would misread an 87% slip, so likely slips are phrased as N in 10.
+    if p <= 0:
+        expected = None
+    elif p >= 67:
+        expected = f"about {min(9, max(7, round(p / 10)))} in 10"
+    else:
+        expected = f"about 1 in {one_in}"
+    if p >= 50:
+        label, css = "Moderate risk", "medium"
+    elif p >= 30:
         label, css = "High risk", "high"
     else:
         label, css = "Very high risk", "very-high"
-    return {"label": label, "css": css, "one_in": one_in, "many_legs": n_legs >= 8}
+    return {"label": label, "css": css, "one_in": one_in, "expected": expected, "many_legs": n_legs >= 8}
+
+
+def price_info(legs, combined_probability):
+    """Fair price, the price worth playing at, and the real edge when every leg
+    has a bookmaker price. Odds-free by default: the fair price is 100 / p."""
+    p = float(combined_probability or 0)
+    fair = round(100.0 / p, 2) if p > 0 else None
+    all_market = bool(legs) and all(leg["odds_source"] == "market" for leg in legs)
+    info = {"fair_odds": fair,
+            "worth_odds": round(fair * WORTH_PLAYING_MARGIN, 2) if fair else None,
+            "basis": "market" if all_market else "fair", "edge": None, "headline": fair}
+    if all_market and p > 0:
+        price = 1.0
+        for leg in legs:
+            price *= float(leg["odds"])
+        info["edge"] = round((p / 100.0) * price * 100.0 - 100.0, 1)
+        info["headline"] = round(price, 2)
+    return info
 
 
 def weakest_leg(legs):
@@ -394,6 +466,7 @@ def present(rows):
             "status": status,
             "source": mb.source,
             "risk": risk_profile(mb.combined_probability, len(legs)),
+            "price": price_info(legs, mb.combined_probability),
             "weakest": weakest_leg(legs),
         })
     return out
@@ -431,7 +504,7 @@ def record_for_days(days=HISTORY_DAYS):
             "legs", "legs__match", "legs__match__home_team", "legs__match__away_team",
         )
     )
-    stats = {slug: {"won": 0, "lost": 0, "other": 0} for slug, _l, _m in TABS}
+    stats = {slug: {"won": 0, "lost": 0, "other": 0} for slug, _l, _m in TABS + LEGACY_TABS}
     for mb in rows:
         status = settle_multibet([settle_leg(leg) for leg in mb.legs.all()])
         bucket = stats.get(mb.tab)
@@ -439,7 +512,7 @@ def record_for_days(days=HISTORY_DAYS):
             continue
         bucket[status if status in ("won", "lost") else "other"] += 1
     result = []
-    for slug, label, _m in TABS:
+    for slug, label, _m in TABS + LEGACY_TABS:
         s = stats[slug]
         settled = s["won"] + s["lost"]
         if settled or s["other"]:
@@ -464,12 +537,16 @@ def parse_day(value):
 
 
 def tab_odds_window(tab):
-    """(min, max) combined odds a tab aims for."""
+    """(min, max) combined odds a LEGACY tab aimed for; tiers have no odds target."""
     if tab == "mega":
         return MEGA["min_odds"], MEGA["max_odds"]
+    if tab in TIERS:
+        return None, None
     from .multibets import MIN_ODDS, MAX_ODDS
     return MIN_ODDS, MAX_ODDS
 
 
 def tab_min_confidence(tab):
+    if tab in TIERS:
+        return TIERS[tab]["min_prob"]
     return MEGA["min_confidence"] if tab == "mega" else ACCA_MIN_CONFIDENCE

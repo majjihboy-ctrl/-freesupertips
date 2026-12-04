@@ -72,19 +72,10 @@ class ApiTests(TestCase):
                     confidence=50 + i, markets=_markets(rng),
                 )
 
-    def test_double_chance_page_obeys_the_rules(self):
+    def test_retired_double_chance_tab_falls_back_to_banker(self):
         response = self.client.get(reverse("accumulator"), {"tab": "dc"})
         self.assertEqual(response.status_code, 200)
-        seen = set()
-        for mb in response.context["multibets"]:
-            ids = [leg["match_id"] for leg in mb["legs"]]
-            picks = {(leg["match_id"], leg["market_type"], leg["label"]) for leg in mb["legs"]}
-            self.assertFalse(seen & picks, "same pick used in two multibets")
-            seen |= picks
-            self.assertGreaterEqual(len(ids), 2)
-            self.assertTrue(4.0 <= mb["combined_odds"] <= 5.0)
-            self.assertTrue(all(leg["market_type"] == "double_chance" for leg in mb["legs"]))
-        self.assertTrue(response.context["multibets"])
+        self.assertEqual(response.context["active_tab"], "banker")
 
     def test_tips_json_for_tomorrow(self):
         response = self.client.get("/api/tips/tomorrow.json?n=3")
