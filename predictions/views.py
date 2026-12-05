@@ -29,6 +29,7 @@ from .models import Prediction, Profile, Match, VIPCode
 from .market_picks import extract_market_candidates, edge_percent, VALUE_MIN_EDGE
 from .market_data import market_odds_for_leg
 from .league_order import league_sort_key, league_priority, TICKER_MAX_PRIORITY
+from .templatetags.predictions_extras import assign_codes
 from .multibets import (
     COUNT as MULTIBET_COUNT,
 )
@@ -460,11 +461,20 @@ _MARKET_TYPE_BY_PARAM = {
 }
 
 
+HERO_MIN_PROB = 65   # same floor as the default list filter
+
+
 def _top_picks(fixtures, limit=5, per_market=2):
     """Best upcoming picks for the hero block: highest calibrated probability
     first, at most `per_market` of one market so the list is not five identical
     picks. Bookmaker odds play no part in the ranking."""
-    pool = [f for f in fixtures if f["can_bet"] and f.get("conf") and f["conf"] >= 60]
+    pool = [f for f in fixtures if f["can_bet"] and f.get("conf") and f["conf"] >= HERO_MIN_PROB]
+    # A 93% pick in an obscure league is where the model is least trustworthy,
+    # so the hero draws from the recognised competitions first and only dips
+    # below them when fewer than `limit` qualify.
+    known = [f for f in pool if league_priority(f["match"].league) < 1000]
+    if len(known) >= limit:
+        pool = known
     pool.sort(key=lambda f: (-f["conf"], f["match"].kickoff))
     picked, seen = [], Counter()
     for f in pool:
@@ -656,6 +666,18 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
 
     now = timezone.now()
     fixtures = [_annotate_fixture(dict(f), now) for f in fixtures]
+
+    # One badge code per club, unique inside its league (the crest image is the
+    # normal display; the code shows when it fails to load).
+    codes = assign_codes(
+        (team.pk, team.name, f["match"].league_id)
+        for f in fixtures for team in (f["match"].home_team, f["match"].away_team)
+    )
+    for f in fixtures:
+        f["home_code"] = codes[f["match"].home_team.pk]
+        f["away_code"] = codes[f["match"].away_team.pk]
+        if f["home_code"] == f["away_code"]:                  # cross-league cup tie
+            f["away_code"] = f["away_code"][:2] + "2"
 
     # Top leagues first, then by kick-off time within each league.
     fixtures.sort(key=lambda f: (league_sort_key(f["match"].league), f["match"].kickoff))

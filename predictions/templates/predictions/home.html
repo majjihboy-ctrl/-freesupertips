@@ -26,18 +26,18 @@
 
     {% if top_picks %}
     <section class="pod" aria-labelledby="pod-h">
-        <div class="section-header"><h2 id="pod-h">Prediction of the day</h2><span class="tz-note">{{ active_day_label }} · kick-off in {{ tz_label }}</span></div>
+        <div class="section-header"><h2 id="pod-h">Top picks today</h2><a class="section-link" href="{% url 'calls' %}">All top picks →</a></div>
         <div class="pod-grid">
         {% for f in top_picks %}
             <article class="pod-card">
                 <a class="pod-link" href="{{ f.match.get_absolute_url }}">
                     <div class="pod-meta">{{ f.match.league.name }} · {{ f.match.kickoff|date:"H:i" }}</div>
                     <div class="pod-teams">
-                        <div class="pod-team">{% include "predictions/_crest.html" with team=f.match.home_team %}<span>{{ f.match.home_team }}</span></div>
+                        <div class="pod-team">{% include "predictions/_crest.html" with team=f.match.home_team code=f.home_code %}<span>{{ f.match.home_team }}</span></div>
                         <span class="pod-vs">vs</span>
-                        <div class="pod-team">{% include "predictions/_crest.html" with team=f.match.away_team %}<span>{{ f.match.away_team }}</span></div>
+                        <div class="pod-team">{% include "predictions/_crest.html" with team=f.match.away_team code=f.away_code %}<span>{{ f.match.away_team }}</span></div>
                     </div>
-                    <div class="pod-pick"><small>Prediction</small><strong>{{ f.label }}</strong></div>
+                    <div class="pod-pick"><small>Prediction</small><strong>{{ f.label|pick_label:f.match }}</strong></div>
                 </a>
                 <div class="pod-foot">
                     <span class="pod-prob" title="The model's estimated chance that this pick wins. Not a guarantee.">{{ f.conf|pct }}%<small>win probability</small></span>
@@ -84,27 +84,28 @@
     <div class="filter-bar" aria-label="Filter the list below">
         <div class="filter-group" data-filter="conf" role="group" aria-label="Minimum win probability">
             <span class="filter-label">Win probability</span>
-            <button type="button" class="filter-chip is-active" data-v="0">Any</button>
-            <button type="button" class="filter-chip" data-v="60">60%+</button>
+            <button type="button" class="filter-chip" data-v="0">Any</button>
+            <button type="button" class="filter-chip is-active" data-v="65">65%+</button>
             <button type="button" class="filter-chip" data-v="70">70%+</button>
             <button type="button" class="filter-chip" data-v="80">80%+</button>
         </div>
-        <div class="filter-group league-filter" data-filter="league" role="group" aria-label="League">
-            <span class="filter-label">League</span>
-            <button type="button" class="filter-chip is-active" data-v="all">All</button>
-            {% for league, count in league_counts %}
-            <button type="button" class="filter-chip" data-v="{{ league.pk }}">{{ league.name }} <em>{{ count }}</em></button>
-            {% endfor %}
+        <div class="filter-group league-filter">
+            <label class="filter-label" for="league-select">League</label>
+            <select id="league-select" class="filter-select">
+                <option value="all">All leagues ({{ fixtures|length }})</option>
+                {% for league, count in league_counts %}<option value="{{ league.pk }}">{{ league.name }} ({{ count }})</option>{% endfor %}
+            </select>
+            <button type="button" id="toggle-leagues" class="filter-chip">Expand all</button>
         </div>
     </div>
+    <p class="fine-print" id="low-note" hidden></p>
     {% endif %}
 
-    <p class="fine-print">Win probability is the model's estimate, not a guarantee. Fair odds are the price that probability implies; bookmaker odds differ. <a href="{% url 'how_it_works' %}">How it works</a></p>
+    <p class="fine-print">Win probability is the model's estimate, not a guarantee. Model price is what that probability implies (100 ÷ probability); a bookmaker must pay more than it before a pick is worth backing. <a href="{% url 'how_it_works' %}">How it works</a></p>
 
     <div class="match-list">
     {% include "predictions/_fixture_cards.html" %}
     </div>
-    <div class="show-all-wrap"><button type="button" id="show-all" class="btn btn-ghost" hidden></button></div>
 </div>
 
 <script>
@@ -112,40 +113,48 @@
     var list = document.querySelector('.match-list');
     if (!list) return;
     var cards = [].slice.call(list.querySelectorAll('.fx-card'));
-    var LIMIT = 12, minConf = 0, league = 'all', expanded = false;
-    var btn = document.getElementById('show-all');
+    var sections = [].slice.call(list.querySelectorAll('.league-section'));
+    var openAtStart = sections.map(function (s) { return s.open; });
+    var minConf = 65, league = 'all', allOpen = false;
+    var note = document.getElementById('low-note');
+    var toggle = document.getElementById('toggle-leagues');
 
     function apply() {
-        var shown = 0, total = 0;
+        var hiddenLow = 0;
         cards.forEach(function (c) {
-            var ok = (parseInt(c.getAttribute('data-conf'), 10) || 0) >= minConf &&
-                     (league === 'all' || c.getAttribute('data-league') === league);
-            if (ok) total++;
-            var show = ok && (expanded || shown < LIMIT);
-            if (show) shown++;
-            c.hidden = !show;
+            var conf = parseInt(c.getAttribute('data-conf'), 10) || 0;
+            var inLeague = league === 'all' || c.getAttribute('data-league') === league;
+            if (inLeague && conf < minConf) hiddenLow++;
+            c.hidden = !(inLeague && conf >= minConf);
         });
-        [].forEach.call(list.querySelectorAll('.league-section'), function (s) {
-            s.hidden = !s.querySelector('.fx-card:not([hidden])');
+        sections.forEach(function (s, i) {
+            var any = !!s.querySelector('.fx-card:not([hidden])');
+            s.hidden = !any;
+            if (league !== 'all') s.open = any;                 // a chosen league opens
+            else if (allOpen) s.open = true;
+            else s.open = openAtStart[i];
         });
-        if (btn) {
-            btn.hidden = total <= LIMIT;
-            btn.textContent = expanded ? 'Show fewer' : 'Show all ' + total + ' tips';
+        if (note) {
+            note.hidden = hiddenLow === 0;
+            note.textContent = hiddenLow + ' lower-confidence pick' + (hiddenLow === 1 ? '' : 's') +
+                ' hidden. Choose "Any" above to see them.';
         }
+        if (toggle) toggle.textContent = allOpen ? 'Collapse all' : 'Expand all';
     }
 
-    [].forEach.call(document.querySelectorAll('.filter-group'), function (group) {
+    [].forEach.call(document.querySelectorAll('.filter-group[data-filter="conf"]'), function (group) {
         group.addEventListener('click', function (e) {
             var b = e.target.closest('.filter-chip');
             if (!b) return;
             [].forEach.call(group.querySelectorAll('.filter-chip'), function (x) { x.classList.remove('is-active'); });
             b.classList.add('is-active');
-            var v = b.getAttribute('data-v');
-            if (group.getAttribute('data-filter') === 'conf') minConf = parseInt(v, 10) || 0; else league = v;
+            minConf = parseInt(b.getAttribute('data-v'), 10) || 0;
             apply();
         });
     });
-    if (btn) btn.addEventListener('click', function () { expanded = !expanded; apply(); });
+    var select = document.getElementById('league-select');
+    if (select) select.addEventListener('change', function () { league = select.value; apply(); });
+    if (toggle) toggle.addEventListener('click', function () { allOpen = !allOpen; apply(); });
     apply();
 })();
 </script>

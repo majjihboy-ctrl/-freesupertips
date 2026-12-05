@@ -1,10 +1,11 @@
 {% load predictions_extras %}
 {% for group in fixtures_by_league %}
-<section class="league-section" data-league="{{ group.league.pk }}">
-  <h3 class="league-heading">
+<details class="league-section" data-league="{{ group.league.pk }}"{% if forloop.counter <= 6 %} open{% endif %}>
+  <summary class="league-heading">
     {% if group.league|league_logo_url %}<img class="league-logo-sm" src="{{ group.league|league_logo_url }}" alt="" width="16" height="16" loading="lazy" onerror="this.style.display='none'">{% endif %}
-    {{ group.league.name }}
-  </h3>
+    <span class="league-name">{{ group.league.name }}</span>
+    <span class="league-count">{{ group.fixtures|length }}</span>
+  </summary>
   {% for fixture in group.fixtures %}
   {% with match=fixture.match %}
   <article class="fx-card {{ fixture.conf|conf_tier }}{% if not fixture.can_bet %} is-closed{% endif %}" data-match="{{ match.id }}" data-label="{{ fixture.label }}" data-kickoff="{{ match.kickoff|date:'c' }}" data-conf="{{ fixture.conf|pct }}" data-league="{{ group.league.pk }}">
@@ -18,9 +19,9 @@
         {% if match.home_team|team_logo_url %}
         <img class="fx-logo" src="{{ match.home_team|team_logo_url }}" alt="" width="28" height="28" loading="lazy"
              onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
-        <span class="fx-badge" style="background:{{ match.home_team|team_color }};display:none">{{ match.home_team|team_initials }}</span>
+        <span class="fx-badge" style="background:{{ match.home_team|team_color }};display:none">{{ fixture.home_code|default:match.home_team|team_initials }}</span>
         {% else %}
-        <span class="fx-badge" style="background:{{ match.home_team|team_color }}">{{ match.home_team|team_initials }}</span>
+        <span class="fx-badge" style="background:{{ match.home_team|team_color }}">{{ fixture.home_code|default:match.home_team|team_initials }}</span>
         {% endif %}
         <span class="fx-name">{{ match.home_team }}</span>
       </div>
@@ -28,9 +29,9 @@
         {% if match.away_team|team_logo_url %}
         <img class="fx-logo" src="{{ match.away_team|team_logo_url }}" alt="" width="28" height="28" loading="lazy"
              onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
-        <span class="fx-badge" style="background:{{ match.away_team|team_color }};display:none">{{ match.away_team|team_initials }}</span>
+        <span class="fx-badge" style="background:{{ match.away_team|team_color }};display:none">{{ fixture.away_code|default:match.away_team|team_initials }}</span>
         {% else %}
-        <span class="fx-badge" style="background:{{ match.away_team|team_color }}">{{ match.away_team|team_initials }}</span>
+        <span class="fx-badge" style="background:{{ match.away_team|team_color }}">{{ fixture.away_code|default:match.away_team|team_initials }}</span>
         {% endif %}
         <span class="fx-name">{{ match.away_team }}</span>
       </div>
@@ -38,23 +39,18 @@
     {% if fixture.conf %}<div class="fx-bar" aria-hidden="true"><span style="width:{{ fixture.conf|pct }}%"></span></div>{% endif %}
     <div class="fx-footer">
       <div class="fx-pick-block">
-        <span class="fx-chip {% if tip_type == 'vip' %}fx-chip-vip{% endif %}">{{ fixture.label|short_pick }}</span>
+        <span class="fx-chip {% if tip_type == 'vip' %}fx-chip-vip{% endif %}">{{ fixture.label|pick_label:match }}</span>
         {% if fixture.conf %}
         <div class="fx-conf" title="The model's estimated chance that this pick wins. Not a guarantee.">
           <span class="fx-conf-label">Win probability</span>
           <span class="fx-conf-value">{{ fixture.conf|pct }}%</span>
         </div>
         {% endif %}
-        {% if fixture.is_value %}<span class="value-chip" title="Model probability × bookmaker odds gives an expected edge of at least {{ value_min_edge|floatformat:0 }}%">Value +{{ fixture.edge|floatformat:0 }}%</span>{% endif %}
+        {% if fixture.is_value %}<span class="value-chip" title="Model probability × the bookmaker's price gives an expected edge of at least {{ value_min_edge|floatformat:0 }}%">Value +{{ fixture.edge|floatformat:0 }}% at {{ fixture.price|odds2 }}</span>{% endif %}
       </div>
       <div class="fx-odds-block">
-        {% if fixture.price %}
-        <span class="fx-odds-label">Market odds</span>
-        <span class="fx-odds-value">{{ fixture.price|odds2 }}</span>
-        {% else %}
-        <span class="fx-odds-label" title="Price implied by the model's probability (100 ÷ probability). Bookmaker odds will differ.">Fair odds</span>
+        <span class="fx-odds-label" title="The price the model's probability implies (100 ÷ probability). Bookmaker prices differ; a Value badge appears only when a bookmaker beats it.">Model price</span>
         <span class="fx-odds-value">{{ fixture.fair_odds|odds2 }}</span>
-        {% endif %}
       </div>
     </div>
     {% if fixture.tips_count > 1 %}
@@ -63,7 +59,7 @@
   </article>
   {% endwith %}
   {% endfor %}
-</section>
+</details>
 {% empty %}
 <div class="empty-cell">
     <div class="empty-title">No {{ tip_type }} tips for {{ active_day_label|lower }}</div>

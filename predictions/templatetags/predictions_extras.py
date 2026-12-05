@@ -85,7 +85,7 @@ _GENERIC_WORDS = {
     "fc", "cf", "sc", "afc", "ac", "cd", "ud", "fk", "sk", "sv", "vfl", "vfb", "tsv",
     "rb", "ssc", "as", "us", "sl", "cp", "ca", "ce", "cr", "sd", "rc", "rcd", "ad",
     "club", "the", "de", "la", "el", "of", "do", "da", "del", "di", "von", "and",
-    "1.", "1",
+    "1.", "1", "al", "el",
 }
 
 # Words that tell two clubs of the same town apart ("Dundee FC" vs "Dundee United").
@@ -168,6 +168,102 @@ def badge_code(name):
     if len(base) == 2:
         return (base[0][:2] + base[1][0]).upper()
     return first[:3].upper()
+
+
+def _core_tokens(name):
+    clean = _ascii(str(name or "")).strip()
+    tokens = [re.sub(r"[^A-Za-z0-9]", "", w) for w in clean.replace("-", " ").split()]
+    tokens = [t for t in tokens if t]
+    core = [t for t in tokens
+            if t.lower() in _QUALIFIERS or (t.lower() not in _GENERIC_WORDS and not t.isdigit() and len(t) > 1)]
+    return core or tokens
+
+
+def badge_candidates(name):
+    """Distinct badge codes for one club, best first. The first is badge_code();
+    the rest are fall-backs used only when a page would otherwise show two clubs
+    with the same code."""
+    seen = []
+
+    def add(code):
+        code = (code or "").upper()[:3]
+        if len(code) == 3 and code.isalpha() and code not in seen:
+            seen.append(code)
+            return True
+        return False
+
+    add(badge_code(name))
+    core = _core_tokens(name)
+    first, last = (core[0], core[-1]) if core else ("", "")
+    add(first[:3])
+    add(last[:3])
+    add(first[:2] + last[:1])
+    add(first[:1] + last[:2])
+    add("".join(t[0] for t in core[:3]))
+    consonants = re.sub(r"[AEIOUaeiou]", "", first)
+    add(first[:1] + consonants[1:3])
+    add(first[:1] + last[:1] + (first[1:2] or last[1:2]))
+    for extra in range(len(first) - 2):
+        add(first[extra:extra + 3])
+    return seen
+
+
+def assign_codes(teams):
+    """teams: iterable of (team_id, name, group). Returns {team_id: code} with
+    every code unique inside its group (the league), so two clubs in one
+    competition never share a badge. Familiar codes (ARS, MCI ...) keep theirs."""
+    out, used = {}, {}
+    ordered = sorted(
+        {t[0]: t for t in teams}.values(),
+        key=lambda t: (0 if _ascii(str(t[1])).lower() in KNOWN_CODES else 1, str(t[1])),
+    )
+    for team_id, name, group in ordered:
+        taken = used.setdefault(group, set())
+        for code in badge_candidates(name):
+            if code not in taken:
+                break
+        else:
+            base = badge_code(name)[:2] or "XX"
+            code = next((f"{base}{n}" for n in range(2, 10) if f"{base}{n}" not in taken), base)
+        taken.add(code)
+        out[team_id] = code
+    return out
+
+
+@register.filter
+def pick_label(label, match=None):
+    """Plain, consistent pick text: 'Over 2.5 goals', 'Draw no bet: Leeds United',
+    'Brighton & Hove Albion or draw', 'Leeds United to win'. Full team names, no
+    last-word shortening (which made 'DNB · City' ambiguous)."""
+    text = str(label or "").strip()
+    if not text:
+        return text
+    home = str(match.home_team) if match is not None else ""
+    away = str(match.away_team) if match is not None else ""
+
+    m = re.match(r"^(Over|Under)\s+([\d.]+)\s+Goals$", text, re.I)
+    if m:
+        return f"{m.group(1).title()} {m.group(2)} goals"
+    m = re.match(r"^Corners\s+(Over|Under)\s+([\d.]+)$", text, re.I)
+    if m:
+        return f"{m.group(1).title()} {m.group(2)} corners"
+    m = re.match(r"^BTTS:\s*(Yes|No)$", text, re.I)
+    if m:
+        return f"Both teams to score: {m.group(1).title()}"
+    m = re.match(r"^Draw No Bet:\s*(.+)$", text, re.I)
+    if m:
+        return f"Draw no bet: {m.group(1).strip()}"
+    m = re.match(r"^Double Chance:\s*(.+?)\s+or\s+Draw$", text, re.I)
+    if m:
+        return f"{m.group(1).strip()} or draw"
+    m = re.match(r"^Double Chance:\s*(.+?)\s+or\s+(.+)$", text, re.I)
+    if m:
+        return f"{m.group(1).strip()} or {m.group(2).strip()}"
+    if text.lower() == "home win":
+        return f"{home} to win" if home else "Home win"
+    if text.lower() == "away win":
+        return f"{away} to win" if away else "Away win"
+    return text
 
 
 @register.filter

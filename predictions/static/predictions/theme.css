@@ -230,3 +230,18 @@ body {
 @media (max-width: 480px) { .mb-overview-head, .mb-overview-row { grid-template-columns: 1.6rem 2.6rem 3.4rem 3.4rem 1fr; padding: 0.5rem 0.6rem; font-size: 0.8rem; } .mb-risk { margin-left: 0; } }
 
 .mb-worth { margin: 0; padding: 0.55rem 1.15rem; font-size: 0.8rem; color: var(--text); background: var(--gold-bg); border-bottom: 1px solid var(--border); }
+
+
+/* Collapsible league sections, league select, one-line section link */
+details.league-section { margin-bottom: 0.9rem; }
+summary.league-heading { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; list-style: none; }
+summary.league-heading::-webkit-details-marker { display: none; }
+summary.league-heading::after { content: "\25BE"; margin-left: auto; color: var(--text-faint); }
+details[open] > summary.league-heading::after { content: "\25B4"; }
+summary.league-heading:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 6px; }
+.league-count { font-size: 0.72rem; font-weight: 600; color: var(--text-muted); background: var(--bg-inset); border-radius: 999px; padding: 0.05rem 0.5rem; }
+.filter-select { background: var(--bg-panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 0.35rem 0.6rem; font: inherit; font-size: 0.85rem; max-width: 100%; }
+.league-filter { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.section-link { margin-left: auto; font-size: 0.82rem; color: var(--green); text-decoration: none; }
+.section-link:hover, .section-link:focus-visible { text-decoration: underline; }
+.fx-chip { white-space: normal; overflow-wrap: anywhere; }

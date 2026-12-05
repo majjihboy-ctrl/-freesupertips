@@ -1,0 +1,145 @@
+import decimal
+from datetime import timedelta
+from types import SimpleNamespace
+
+from django.core.cache import cache
+from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
+
+from predictions.models import League, Match, Prediction, Team
+from predictions.templatetags.predictions_extras import assign_codes, badge_candidates, pick_label
+from predictions.test_utils import freeze_clock
+
+
+def _match(home, away):
+    return SimpleNamespace(home_team=home, away_team=away)
+
+
+class PickLabelTests(SimpleTestCase):
+    def test_goals_corners_btts(self):
+        self.assertEqual(pick_label("Over 2.5 Goals"), "Over 2.5 goals")
+        self.assertEqual(pick_label("Under 3.5 Goals"), "Under 3.5 goals")
+        self.assertEqual(pick_label("Corners Over 9.5"), "Over 9.5 corners")
+        self.assertEqual(pick_label("BTTS: Yes"), "Both teams to score: Yes")
+
+    def test_full_team_names_never_last_word_only(self):
+        self.assertEqual(pick_label("Draw No Bet: Birmingham City"), "Draw no bet: Birmingham City")
+        self.assertEqual(pick_label("Draw No Bet: Forest Green Rovers"), "Draw no bet: Forest Green Rovers")
+        self.assertEqual(pick_label("Double Chance: Brighton & Hove Albion or Draw"), "Brighton & Hove Albion or draw")
+        self.assertEqual(pick_label("Double Chance: A or B"), "A or B")
+
+    def test_home_away_use_the_team_name(self):
+        m = _match("Leeds United", "Ipswich Town")
+        self.assertEqual(pick_label("Home Win", m), "Leeds United to win")
+        self.assertEqual(pick_label("Away Win", m), "Ipswich Town to win")
+        self.assertEqual(pick_label("Draw", m), "Draw")
+        self.assertEqual(pick_label("Home Win"), "Home win")   # no match context
+
+
+class UniqueBadgeTests(SimpleTestCase):
+    def test_same_fixture_clubs_never_share_a_code(self):
+        codes = assign_codes([(1, "Al-Fayha", "L"), (2, "Al-Fateh", "L")])
+        self.assertNotEqual(codes[1], codes[2])
+
+    def test_same_league_clashes_are_resolved(self):
+        teams = [(1, "Barnsley", "FA"), (2, "Barrow AFC", "FA"), (3, "Altrincham FC", "NL"),
+                 (4, "Aldershot Town", "NL"), (5, "Aldershot Town B", "NL")]
+        codes = assign_codes(teams)
+        for league in ("FA", "NL"):
+            in_league = [codes[t[0]] for t in teams if t[2] == league]
+            self.assertEqual(len(in_league), len(set(in_league)), (league, in_league))
+
+    def test_different_leagues_may_share(self):
+        codes = assign_codes([(1, "Barcelona", "A"), (2, "Barnsley", "B")])
+        self.assertEqual(codes[1], "BAR")
+        self.assertEqual(codes[2], "BAR")   # different leagues never appear side by side
+
+    def test_known_codes_keep_theirs(self):
+        codes = assign_codes([(1, "Chesterfield", "A"), (2, "Chelsea", "A")])
+        self.assertEqual(codes[2], "CHE")
+
+    def test_candidates_are_distinct_three_letter_codes(self):
+        cands = badge_candidates("Koninklijke Lierse Sportkring")
+        self.assertEqual(len(cands), len(set(cands)))
+        self.assertTrue(all(len(c) == 3 and c.isalpha() for c in cands))
+
+    def test_assignment_is_deterministic(self):
+        teams = [(i, n, "L") for i, n in enumerate(["Al-Fayha", "Al-Fateh", "Alanyaspor", "Aston Villa"])]
+        self.assertEqual(assign_codes(teams), assign_codes(list(reversed(teams))))
+
+
+class HomeDesignTests(TestCase):
+    def setUp(self):
+        freeze_clock(self)
+        cache.clear()
+        self.big = League.objects.create(name="Premier League", country="England")
+        self.small = League.objects.create(name="Nigeria Premier Football League", country="Nigeria")
+        self.now = timezone.now()
+
+    def _fixture(self, league, home, away, conf, label="Home Win", mtype="match_result", hours=2):
+        h = Team.objects.create(name=home, short_name=home[:3].upper(), league=league)
+        a = Team.objects.create(name=away, short_name=away[:3].upper(), league=league)
+        m = Match.objects.create(league=league, home_team=h, away_team=a, status="scheduled",
+                                 kickoff=self.now + timedelta(hours=hours))
+        Prediction.objects.create(match=m, tip_type="free", prediction=label, market_type=mtype,
+                                  odds=decimal.Decimal("1.30"), confidence=conf, source="bzzoiro")
+        return m
+
+    def _html(self):
+        return self.client.get("/").content.decode()
+
+    def test_hero_prefers_recognised_leagues_over_obscure_high_probability(self):
+        self._fixture(self.small, "Enugu Rangers", "Inter Lagos", 93)
+        for i, c in enumerate((80, 78, 76)):
+            self._fixture(self.big, f"Home {i}", f"Away {i}", c)
+        html = self._html()
+        hero = html[html.index('class="pod"'):]
+        hero = hero[:hero.index("</section>")]
+        self.assertNotIn("Enugu Rangers", hero)
+        self.assertEqual(hero.count('class="pod-card"'), 3)
+        self.assertIn("Top picks today", hero)
+
+    def test_hero_dips_into_other_leagues_when_short(self):
+        self._fixture(self.small, "Enugu Rangers", "Inter Lagos", 93)
+        self._fixture(self.big, "Home 0", "Away 0", 80)
+        hero = self._html()
+        hero = hero[hero.index('class="pod"'):]
+        self.assertIn("Enugu Rangers", hero[:hero.index("</section>")])
+
+    def test_labels_use_full_names_and_one_style(self):
+        self._fixture(self.big, "Charlton Athletic", "Birmingham City", 80,
+                      label="Draw No Bet: Birmingham City", mtype="draw_no_bet")
+        html = self._html()
+        self.assertIn("Draw no bet: Birmingham City", html)
+        self.assertNotIn("DNB ·", html)
+
+    def test_one_price_column_and_value_carries_the_bookmaker_price(self):
+        self._fixture(self.big, "Home 0", "Away 0", 80)
+        html = self._html()
+        self.assertIn("Model price", html)
+        self.assertNotIn("Market odds", html)
+        self.assertNotIn("Fair odds", html)
+
+    def test_leagues_are_collapsible_with_counts_and_top_six_open(self):
+        for n in range(8):
+            league = League.objects.create(name=f"Premier League {n}", country="X")
+            self._fixture(league, f"H{n}", f"A{n}", 80)
+        html = self._html()
+        self.assertEqual(html.count('<details class="league-section"'), 8)
+        self.assertEqual(html.count('class="league-section" data-league="'), 8)
+        self.assertEqual(html.count(" open>"), 6)
+        self.assertIn('class="league-count"', html)
+
+    def test_default_filter_is_65_with_a_select_not_49_chips(self):
+        self._fixture(self.big, "Home 0", "Away 0", 80)
+        html = self._html()
+        self.assertRegex(html, r'class="filter-chip is-active" data-v="65"')
+        self.assertIn('id="league-select"', html)
+        self.assertNotIn('class="filter-chip" data-v="all"', html)
+        self.assertIn('id="low-note"', html)
+
+    def test_badges_unique_inside_a_league(self):
+        self._fixture(self.big, "Al-Fayha", "Al-Fateh", 80)
+        html = self._html()
+        row = html[html.index("Al-Fayha") - 400:html.index("Al-Fayha") + 600]
+        self.assertNotRegex(row, r">ALF</span>[\s\S]*>ALF</span>")
