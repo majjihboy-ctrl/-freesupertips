@@ -494,31 +494,11 @@ def _top_picks(fixtures, limit=5, per_market=2):
 
 
 def _record_summary(days=30):
-    """Public hit rate over the last `days`, same grading as the Results page."""
-    key = f"record_summary_v1_{days}"
-    cached = cache.get(key)
-    if cached is not None:
-        return cached
-    since = timezone.now() - timedelta(days=days)
-    rows = (
-        Prediction.objects.filter(
-            source="bzzoiro", match__status="finished", match__kickoff__gte=since,
-            match__home_score__isnull=False, match__away_score__isnull=False,
-        )
-        .exclude(market_type="corners")
-        .select_related("match", "match__home_team", "match__away_team")[:500]
-    )
-    hits = total = 0
-    for p in rows:
-        _, hit = _grade_prediction(p, p.match.home_score, p.match.away_score)
-        if hit is None:
-            continue
-        total += 1
-        hits += 1 if hit else 0
-    out = {"days": days, "hits": hits, "total": total, "hit_rate": round(hits / total * 100) if total else None}
-    cache.set(key, out, 600)
-    return out
-
+    """Homepage / how-it-works record: the tip record from track_record, the one
+    definition shared with Results and /predictions/."""
+    from . import track_record
+    tips = track_record.summary(days)["tips"]
+    return {"days": days, "hits": tips["hits"], "total": tips["total"], "hit_rate": tips["pct"]}
 
 
 # ---- Crawlable list URLs (day and market pages) ----
@@ -903,72 +883,25 @@ def _grade_prediction(prediction, home_score, away_score):
 
 
 def results(request):
-    """Public accuracy history: our last N days of model-sourced picks on
-    finished matches, marked hit/miss according to each pick's own market
-    type. Manual predictions aren't included since we don't have a
-    structured way to score arbitrary tip text against a final score."""
-    lookback_days = 30
-    since = timezone.now() - timedelta(days=lookback_days)
-
-    predictions = list(
-        Prediction.objects.filter(
-            source="bzzoiro",
-            match__status="finished",
-            match__kickoff__gte=since,
-            match__home_score__isnull=False,
-            match__away_score__isnull=False,
-        )
-        .exclude(market_type="corners")  # no stored ground truth to grade against
-        .select_related("match", "match__league", "match__home_team", "match__away_team")
-        .order_by("-match__kickoff")[:200]
-    )
-
-    for p in predictions:
-        actual, was_hit = _grade_prediction(p, p.match.home_score, p.match.away_score)
-        p.actual_result = actual
-        p.was_hit = was_hit
-
-    # "push" results (was_hit is None, e.g. a Draw No Bet on an actual draw)
-    # don't count toward the hit rate either way.
-    gradeable = [p for p in predictions if p.was_hit is not None]
-    hits = sum(1 for p in gradeable if p.was_hit)
-    total = len(gradeable)
-    hit_rate = round((hits / total) * 100) if total else None
-
-    # Breakdown by market type
-    by_market = {}
-    for p in gradeable:
-        key = p.market_type or "other"
-        bucket = by_market.setdefault(key, {"hits": 0, "total": 0})
-        bucket["total"] += 1
-        if p.was_hit:
-            bucket["hits"] += 1
-    market_stats = []
-    labels = {
-        "match_result": "1X2",
-        "btts": "BTTS",
-        "over_under": "Over/Under",
-        "draw_no_bet": "Draw No Bet",
-        "corners": "Corners",
-        "score": "Correct Score",
-        "other": "Other",
-    }
-    for key, bucket in sorted(by_market.items(), key=lambda kv: -kv[1]["total"]):
-        t = bucket["total"]
-        h = bucket["hits"]
-        market_stats.append({
-            "key": key,
-            "label": labels.get(key, key.replace("_", " ").title()),
-            "hits": h,
-            "total": t,
-            "hit_rate": round((h / t) * 100) if t else None,
-        })
+    """Public accuracy history. The headline numbers come from track_record (the
+    same definition the homepage and /predictions/ use, with no row cap); the
+    table below lists the latest 200 graded tips."""
+    from . import track_record
+    lookback_days = track_record.DAYS
+    rec = track_record.summary(lookback_days)
+    predictions = rec["latest"]
+    hits, total, hit_rate = rec["tips"]["hits"], rec["tips"]["total"], rec["tips"]["pct"]
+    market_stats = rec["by_market"]
 
     return render(request, "predictions/results.html", {
         "predictions": predictions,
         "hits": hits,
         "total": total,
         "hit_rate": hit_rate,
+        "voids": rec["tips"]["voids"],
+        "calls_record": rec["calls"],
+        "calls_floor": rec["floor"],
+        "tip_count": rec["tip_count"],
         "lookback_days": lookback_days,
         "market_stats": market_stats,
         "multibet_record": mbs.record_for_days() if _is_admin(request) else [],
@@ -1421,8 +1354,12 @@ def _calls_window(date_param, today):
 
 
 def _calls_matches(start, end):
+    """One row per match whose PUBLISHED tip clears the calls floor. The pick is
+    the same one the homepage and Results show, graded by the same function,
+    so the three pages can no longer disagree about a match."""
     from . import calls as C
 
+    floor = C.min_confidence()
     qs = (
         Match.objects.filter(predictions__source="bzzoiro")
         .exclude(status="postponed")
@@ -1440,33 +1377,30 @@ def _calls_matches(start, end):
         )
     rows = []
     for match in qs:
-        calls = C.match_calls(match, match.bz_preds)
-        if calls:
-            rows.append({"match": match, "calls": calls, "top": calls[0], "more": len(calls) - 1})
+        tips = [p for p in match.bz_preds if p.market_type != "corners"]
+        if not tips:
+            continue
+        tip = _best_tip(match, tips)
+        if (tip.confidence or 0) < floor:
+            continue
+        finished = match.status == "finished" and match.home_score is not None and match.away_score is not None
+        hit = _grade_prediction(tip, match.home_score, match.away_score)[1] if finished else None
+        top = {"market_type": tip.market_type, "label": tip.prediction, "pct": int(tip.confidence), "hit": hit}
+        rows.append({"match": match, "calls": [top], "top": top, "more": 0})
     return rows
 
 
 def _calls_record():
-    """Hit/miss record over the retained history, cached 10 minutes."""
-    from django.core.cache import cache
-    from . import calls as C
-
-    def build():
-        today = timezone.localdate()
-        rows = _calls_matches(today - timedelta(days=C.RECORD_DAYS), today)
-        right, wrong = C.tally(r["calls"] for r in rows)
-        graded = right + wrong
-        return {
-            "right": right, "wrong": wrong, "graded": graded,
-            "matches": sum(1 for r in rows if any(c["hit"] is not None for c in r["calls"])),
-            "pct": round(100 * right / graded, 1) if graded else None,
-            "days": C.RECORD_DAYS,
-        }
-
-    try:
-        return cache.get_or_set("calls-record-v1", build, 600)
-    except Exception:  # a broken cache backend must never take the page down
-        return build()
+    """Record shown on /predictions/: the 80%+ subset of the shared tip record,
+    plus the whole-tip record so both numbers are visible and defined."""
+    from . import track_record
+    rec = track_record.summary()
+    c, tips = rec["calls"], rec["tips"]
+    return {
+        "right": c["hits"], "wrong": c["losses"], "graded": c["total"], "matches": c["total"],
+        "voids": c["voids"], "pct": c["pct"], "days": rec["days"], "floor": rec["floor"],
+        "all_pct": tips["pct"], "all_hits": tips["hits"], "all_total": tips["total"],
+    }
 
 
 def calls_page(request):

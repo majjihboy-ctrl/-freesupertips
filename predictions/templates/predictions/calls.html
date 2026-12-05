@@ -12,13 +12,14 @@
   <section class="calls-record" aria-label="Track record">
     {% if record.graded %}
       <div class="calls-record-pct">{{ record.pct }}%</div>
-      <div class="calls-record-text">of calls were right — <strong>{{ record.graded }}</strong> calls across <strong>{{ record.matches }}</strong> matches, last {{ record.days }} days.</div>
+      <div class="calls-record-text">of our {{ record.floor }}%+ picks were right — <strong>{{ record.right }}</strong> of <strong>{{ record.graded }}</strong>, last {{ record.days }} days. One pick per match, the same pick shown on the homepage.</div>
       <div class="calls-bar" role="img" aria-label="{{ record.right }} right, {{ record.wrong }} wrong">
         <span class="calls-bar-right" style="width: {{ record.pct }}%"></span>
       </div>
       <div class="calls-record-split"><span>{{ record.right }} right</span><span>{{ record.wrong }} wrong</span></div>
+      <p class="calls-record-all">All published tips over the same {{ record.days }} days: <strong>{{ record.all_pct }}%</strong> ({{ record.all_hits }} of {{ record.all_total }}). <a href="{% url 'results' %}">Full record</a>. Voids (a draw on a draw-no-bet) count as neither right nor wrong.</p>
     {% else %}
-      <div class="calls-record-text">The record fills in as matches finish — every call is graded, misses included.</div>
+      <div class="calls-record-text">The record fills in as matches finish — every pick is graded, misses included.</div>
     {% endif %}
   </section>
 

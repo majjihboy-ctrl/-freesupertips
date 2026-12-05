@@ -245,3 +245,6 @@ summary.league-heading:focus-visible { outline: 2px solid var(--green); outline-
 .section-link { margin-left: auto; font-size: 0.82rem; color: var(--green); text-decoration: none; }
 .section-link:hover, .section-link:focus-visible { text-decoration: underline; }
 .fx-chip { white-space: normal; overflow-wrap: anywhere; }
+
+.record-def, .calls-record-all { font-size: 0.8rem; color: var(--text-muted); line-height: 1.5; margin: 0.6rem 0; }
+.calls-record-all a { color: var(--green); }

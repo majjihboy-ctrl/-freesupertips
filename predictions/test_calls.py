@@ -49,24 +49,25 @@ class CallsPageTests(TestCase):
         self.home = Team.objects.create(name="Alpha", short_name="ALP", external_id="11", league=self.league)
         self.away = Team.objects.create(name="Beta", short_name="BET", external_id="12", league=self.league)
 
-    def _match(self, days, status="scheduled", hs=None, as_=None, markets=MARKETS):
+    def _match(self, days, status="scheduled", hs=None, as_=None, markets=MARKETS, confidence=83):
         m = Match.objects.create(
             league=self.league, home_team=self.home, away_team=self.away,
             kickoff=timezone.now().replace(hour=12, minute=0) + timedelta(days=days),
             status=status, home_score=hs, away_score=as_, external_id=f"e{days}{status}{hs}",
         )
         Prediction.objects.create(match=m, source="bzzoiro", tip_type="free", prediction="Home Win",
-                                  odds=decimal.Decimal("1.20"), confidence=83, markets=markets, market_type="match_result")
+                                  odds=decimal.Decimal("1.20"), confidence=confidence, markets=markets, market_type="match_result")
         return m
 
     @override_settings(CALLS_MIN_CONFIDENCE=80)
-    def test_today_shows_strongest_call_and_more(self):
+    def test_today_shows_the_published_pick(self):
         self._match(0)
         resp = self.client.get(reverse("calls"), {"date": "today"})
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Alpha")
-        self.assertContains(resp, "more")
-        self.assertContains(resp, "% sure")
+        self.assertContains(resp, "Home Win")      # the stored tip, same as the homepage
+        self.assertContains(resp, "83% sure")
+        self.assertNotContains(resp, "more</span>")  # one pick per match, no padding
 
     def test_yesterday_is_graded_and_counted(self):
         self._match(-1, status="finished", hs=2, as_=0)
@@ -75,7 +76,7 @@ class CallsPageTests(TestCase):
         self.assertContains(resp, "✓")
 
     def test_match_below_bar_is_hidden(self):
-        self._match(0, markets={"match_result": {"prob_home": 40, "prob_draw": 30, "prob_away": 30}})
+        self._match(0, confidence=62, markets={"match_result": {"prob_home": 62, "prob_draw": 20, "prob_away": 18}})
         resp = self.client.get(reverse("calls"), {"date": "today"})
         self.assertContains(resp, "No match clears")
 

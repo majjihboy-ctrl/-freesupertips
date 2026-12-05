@@ -18,9 +18,11 @@
     </div>
     <div class="results-stat">
         <div class="stat-value">{{ total }}</div>
-        <div class="stat-label">Total Picks</div>
+        <div class="stat-label">Graded tips</div>
     </div>
 </div>
+<p class="record-def">One tip per match, graded after full time. Draws on draw-no-bet picks ({{ voids }} in this window) are void and counted in neither column. This is the same record shown on the homepage{% if calls_record.total %}; our {{ calls_floor }}%+ picks within it won {{ calls_record.pct }}% ({{ calls_record.hits }} of {{ calls_record.total }}){% endif %}. Hit rate is not profit: it shows how often a tip won, not what it paid.</p>
+{% if tip_count > predictions|length %}<p class="record-def">The list below shows the latest {{ predictions|length }} of {{ tip_count }} graded tips; the numbers above count all {{ tip_count }}.</p>{% endif %}
 
 {% if market_stats %}
 <div class="market-stats">
