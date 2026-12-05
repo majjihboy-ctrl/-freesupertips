@@ -53,7 +53,9 @@ class AccumulatorViewTests(TestCase):
             self.assertEqual(len(ids), 2)
             self.assertFalse(seen_matches & set(ids), "a match is used once per tier")
             seen_matches |= set(ids)
-            self.assertTrue(all(leg["probability"] >= 80 for leg in mb["legs"]))
+            self.assertTrue(all(leg["probability"] >= 72 for leg in mb["legs"]))
+            self.assertTrue(all(leg["market_type"] != "double_chance" for leg in mb["legs"]))
+            self.assertTrue(1.48 <= mb["price"]["fair_odds"] <= 2.32, mb["price"]["fair_odds"])  # pays something
             product = 1.0
             for leg in mb["legs"]:
                 product *= leg["probability"] / 100.0
@@ -127,9 +129,10 @@ class TierRulesTests(TestCase):
     def _slips(self, tab):
         return self.client.get(reverse("accumulator"), {"tab": tab}).context["multibets"]
 
-    def test_tier_sizes_floors_and_independence(self):
-        spec = {"banker": ((2,), 80, 3), "standard": ((3, 4), 72, 3), "longshot": ((5,), 70, 2)}
-        for tab, (sizes, floor, max_slips) in spec.items():
+    def test_tier_sizes_floors_return_window_and_independence(self):
+        spec = {"banker": ((2,), 72, (1.5, 2.3), 3), "standard": ((3, 4), 68, (2.3, 4.5), 3),
+                "longshot": ((4, 5), 65, (4.5, 9.0), 2)}
+        for tab, (sizes, floor, (lo, hi), max_slips) in spec.items():
             slips = self._slips(tab)
             self.assertTrue(1 <= len(slips) <= max_slips, f"{tab}: {len(slips)} slips")
             used = set()
@@ -140,6 +143,9 @@ class TierRulesTests(TestCase):
                 self.assertFalse(used & ids, f"{tab}: a match is reused across slips")
                 used |= ids
                 self.assertTrue(all(leg["probability"] >= floor for leg in mb["legs"]), tab)
+                self.assertTrue(all(leg["market_type"] != "double_chance" for leg in mb["legs"]), tab)
+                fair = mb["price"]["fair_odds"]
+                self.assertTrue(lo - 0.03 <= fair <= hi + 0.03, f"{tab}: fair odds {fair} outside {lo}-{hi}")
                 per_league = {}
                 for leg in mb["legs"]:
                     lg = Match.objects.get(pk=leg["match_id"]).league_id

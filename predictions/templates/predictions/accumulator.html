@@ -1,4 +1,5 @@
 {% extends "predictions/base.html" %}
+{% load predictions_extras %}
 {% load static predictions_extras %}
 
 {% block title %}Daily Multibets — MatchPro{% endblock %}
@@ -110,7 +111,7 @@
                 <span class="betslip-leg-match">{{ leg.match.home_team }} vs {{ leg.match.away_team }}{% if is_admin %}{% if leg.score %} <strong class="result-score">{{ leg.score }}</strong>{% endif %}<span class="mb-live-score" hidden></span>{% endif %}</span>
             </div>
             <div class="betslip-leg-pick">
-                <span class="betslip-chip">{{ leg.label }}</span>
+                <span class="betslip-chip">{{ leg.label|pick_label:leg.match }}</span>
                 <span class="betslip-conf">{{ leg.probability|floatformat:0 }}% · {% if leg.odds_source == "market" %}<span title="Bookmaker consensus price">{{ leg.odds|floatformat:2 }}</span>{% else %}<span title="Model-implied price (no bookmaker price available)">~{{ leg.odds|floatformat:2 }}</span>{% endif %}</span>
                 {% if leg.edge and leg.edge >= 5 %}<span class="mb-value" title="Model probability is {{ leg.edge|floatformat:0 }} points above what the market price implies">VALUE</span>{% endif %}
                 {% if is_admin %}
@@ -158,7 +159,7 @@
 
 {% if is_today and tier %}
 <p class="disclaimer" style="margin-top:1rem;">
-    {{ multibets|length }} {{ active_tab_label }} slip{{ multibets|length|pluralize }} today. A slip is only published when enough legs clear {{ min_conf|floatformat:0 }}% model probability, so the number varies by day and more may appear as fixtures update.
+    {{ multibets|length }} {{ active_tab_label }} slip{{ multibets|length|pluralize }} today. A slip is published only when legs of {{ min_conf|floatformat:0 }}%+ model probability can reach the model price this tab promises, so the number varies by day.
 </p>
 {% endif %}
 
@@ -168,7 +169,7 @@
 {% else %}
 <div class="empty-cell" style="padding:3rem 1.5rem;">
     <div class="empty-title">No {% if active_tab != 'mix' %}{{ active_tab_label }} {% endif %}multibets {% if is_today %}today{% else %}for {{ day|date:"D j M" }}{% endif %}</div>
-    <div class="empty-sub">{% if is_today %}We only publish a slip when enough legs clear {{ min_conf|floatformat:0 }}% model probability. {% if tier %}Nothing qualifies for {{ active_tab_label }} right now{% else %}Nothing to show{% endif %} — try another tab or check back after the next import.{% else %}No multibets were saved for this day and there isn’t enough match data left to rebuild them.{% endif %}</div>
+    <div class="empty-sub">{% if is_today %}We only publish a slip when legs of {{ min_conf|floatformat:0 }}%+ model probability can reach the model price this tab promises. {% if tier %}Nothing qualifies for {{ active_tab_label }} right now{% else %}Nothing to show{% endif %} — try another tab or check back after the next import.{% else %}No multibets were saved for this day and there isn’t enough match data left to rebuild them.{% endif %}</div>
 </div>
 {% endif %}
 {% endblock %}

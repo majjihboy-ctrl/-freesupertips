@@ -52,20 +52,32 @@ class PriceInfoTests(SimpleTestCase):
 
 
 class TierBuilderTests(SimpleTestCase):
-    def _opts(self, probs, league=1):
-        return [{"match_id": i, "market_type": "over_under", "label": "Over 1.5 Goals",
-                 "probability": p, "league_id": league + (i % 3)} for i, p in enumerate(probs)]
+    def _opts(self, probs, market="over_under", bits=None):
+        return [{"match_id": i, "market_type": market, "label": f"Over {i}.5 Goals",
+                 "probability": p, "bits": (bits[i] if bits else 0.0), "league_id": 1 + (i % 4)}
+                for i, p in enumerate(probs)]
 
-    def test_banker_needs_two_legs_at_80_plus(self):
+    def test_near_certainties_are_refused_because_they_pay_nothing(self):
         from predictions.multibet_tiers import assemble_tier
-        self.assertEqual(assemble_tier(self._opts([85, 79, 78]), "banker"), [])
-        slips = assemble_tier(self._opts([88, 86, 84, 82, 81, 60]), "banker")
+        # two 93% legs: model price 1.16, below the 1.50 a banker must pay
+        self.assertEqual(assemble_tier(self._opts([93, 93]), "banker"), [])
+
+    def test_double_chance_is_never_used(self):
+        from predictions.multibet_tiers import assemble_tier
+        self.assertEqual(assemble_tier(self._opts([80, 80, 78, 78], market="double_chance"), "banker"), [])
+
+    def test_banker_pairs_land_inside_the_return_window(self):
+        from predictions.multibet_tiers import assemble_tier
+        slips = assemble_tier(self._opts([80, 80, 76, 76]), "banker")
         self.assertEqual(len(slips), 2)
-        self.assertEqual([len(s["legs"]) for s in slips], [2, 2])
+        for s in slips:
+            self.assertEqual(len(s["legs"]), 2)
+            fair = 100 / s["combined_probability"]
+            self.assertTrue(1.5 <= fair <= 2.3, fair)
 
     def test_nothing_is_forced_from_weak_legs(self):
         from predictions.multibet_tiers import assemble_tier
-        self.assertEqual(assemble_tier(self._opts([71, 71, 71, 71, 71, 71]), "standard"), [])
+        self.assertEqual(assemble_tier(self._opts([60, 60, 60, 60, 60, 60]), "standard"), [])
 
     def test_fair_odds_are_the_inverse_of_probability(self):
         from predictions.multibet_tiers import assemble_tier
@@ -76,8 +88,31 @@ class TierBuilderTests(SimpleTestCase):
 
     def test_market_price_is_used_when_given(self):
         from predictions.multibet_tiers import assemble_tier
-        opts = self._opts([85, 85])
+        opts = self._opts([80, 80])
         for o in opts:
             o["odds"], o["odds_source"] = 1.2, "market"
         slip = assemble_tier(opts, "banker")[0]
         self.assertEqual(slip["combined_odds"], 1.44)
+
+    def test_information_beats_probability_inside_the_window(self):
+        from predictions.multibet_tiers import assemble_tier
+        # legs 0,1 are 80% but carry no information; legs 2,3 are 78% with high information
+        opts = self._opts([80, 80, 78, 78], bits=[0.01, 0.01, 0.30, 0.30])
+        slip = assemble_tier(opts, "banker")[0]
+        self.assertEqual({l["match_id"] for l in slip["legs"]}, {2, 3})
+
+    def test_same_match_never_twice_in_a_slip(self):
+        from predictions.multibet_tiers import assemble_tier
+        opts = self._opts([80, 78])
+        opts.append(dict(opts[0], label="Under 3.5 Goals", probability=79))   # second option, match 0
+        for s in assemble_tier(opts, "banker"):
+            ids = [l["match_id"] for l in s["legs"]]
+            self.assertEqual(len(ids), len(set(ids)))
+
+    def test_league_cap_of_two(self):
+        from predictions.multibet_tiers import assemble_tier
+        opts = self._opts([76, 76, 76, 76])
+        for o in opts:
+            o["league_id"] = 7                 # every leg from one league
+        for s in assemble_tier(opts, "standard"):
+            self.assertLessEqual(len(s["legs"]), 2)

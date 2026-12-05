@@ -84,7 +84,7 @@ class PreviousDayResultsTests(TestCase):
         self.assertTrue(1 <= n <= 3)   # banker: up to 3 slips, never forced
         for mb in multibets:
             self.assertEqual(len(mb["legs"]), 2)
-            self.assertTrue(all(leg["probability"] >= 80 for leg in mb["legs"]))
+            self.assertTrue(all(leg["probability"] >= 72 for leg in mb["legs"]))
             self.assertIn(mb["status"], ("won", "lost"))
             self.assertEqual(mb["source"], "reconstructed")
             self.assertTrue(all(leg["state"] in ("won", "lost", "void") for leg in mb["legs"]))
@@ -102,7 +102,7 @@ class PreviousDayResultsTests(TestCase):
         self.assertEqual([m["combined_odds"] for m in again], [m["combined_odds"] for m in multibets])
 
     def test_other_tiers_work_for_past_days(self):
-        sizes = {"banker": (2,), "standard": (3, 4), "longshot": (5,)}
+        sizes = {"banker": (2,), "standard": (3, 4), "longshot": (4, 5)}
         for tab, allowed in sizes.items():
             response = self.client.get(
                 reverse("accumulator"), {"tab": tab, "date": self.yesterday.isoformat()})
@@ -190,7 +190,7 @@ class RebuildTodayTests(TestCase):
                                    odds_source="market", position=0)
 
     def _old_leg_present(self):
-        return Multibet.objects.filter(day=self.today, tab="banker", legs__probability__lt=80).exists()
+        return Multibet.objects.filter(day=self.today, tab="banker", legs__probability__lt=72).exists()
 
     def test_staff_post_replaces_todays_multibets_with_current_rules(self):
         self.assertTrue(self._old_leg_present())
@@ -203,7 +203,7 @@ class RebuildTodayTests(TestCase):
         self.assertTrue(rows.exists())
         for mb in rows:
             self.assertEqual(mb.legs.count(), 2)
-            self.assertTrue(all(leg.probability >= 80 for leg in mb.legs.all()))
+            self.assertTrue(all(leg.probability >= 72 for leg in mb.legs.all()))
 
     def test_non_staff_post_changes_nothing(self):
         response = self.client.post(reverse("accumulator"), {"rebuild": "1"})

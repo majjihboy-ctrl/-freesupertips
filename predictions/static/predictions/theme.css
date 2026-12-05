@@ -248,3 +248,9 @@ summary.league-heading:focus-visible { outline: 2px solid var(--green); outline-
 
 .record-def, .calls-record-all { font-size: 0.8rem; color: var(--text-muted); line-height: 1.5; margin: 0.6rem 0; }
 .calls-record-all a { color: var(--green); }
+
+/* Multibet legs: long labels wrap instead of pushing probability and odds off-screen */
+.betslip-leg-pick { flex-wrap: wrap; min-width: 0; }
+.betslip-chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.betslip-conf { white-space: nowrap; margin-left: auto; }
+@media (max-width: 480px) { .betslip-leg-pick { justify-content: flex-start; } .betslip-conf { margin-left: 0; } }

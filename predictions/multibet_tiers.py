@@ -1,53 +1,49 @@
-"""Tiered multibets: few legs, high calibrated probability, honest price.
+"""Tiered multibets: probability that still pays something.
 
-Why this replaces the old "combined odds 4-5, up to 20 legs" rule: every leg
-carries the bookmaker's margin, and margins multiply. Chasing an odds target
-forces many legs, which minimises both the hit chance and the expected return
-even for a perfect model. So a slip is built from PROBABILITY, not from a price:
+A slip of near-certainties is worthless. Two 93% double chances multiply to a
+model price of 1.14: after the bookmaker's margin you would be staking 100 to
+win about 10, and one upset loses everything. So each tier asks for BOTH a
+sensible chance per leg AND a minimum return, measured on the model's own fair
+price (100 / probability), never on bookmaker odds:
 
-    banker    2 legs, every leg >= 80% calibrated probability
-    standard  3-4 legs, every leg >= 72%
-    long shot 5 legs, every leg >= 70%
+    banker     2 legs     combined model price  1.50 - 2.30    legs >= 72%
+    standard   3-4 legs                         2.30 - 4.50    legs >= 68%
+    long shot  4-5 legs                         4.50 - 9.00    legs >= 65%
 
-Nothing is forced: if too few legs qualify, a tier shows fewer slips or none.
-One leg per match per slip, at most two legs per league per slip (legs in the
-same competition move together more than the maths assumes), and a match is
-used at most once per tier so slips are independent of each other.
+Within a tier the legs are chosen for INFORMATION, not safety: how far the
+calibrated probability sits above that selection's everyday hit rate (see
+pick_engine.info_bits). A 90% Over 1.5 says little; a 78% win for a clear
+favourite says more. Double chance is never used: it covers two of three
+outcomes, so it adds probability and almost no return. Nothing is forced: when
+no combination meets a tier's window, that tier shows fewer slips or none.
+
+One leg per match per slip, at most two legs per league per slip, and a match is
+used once per tier so slips are independent of each other.
 
 Pure Python. `options` are dicts:
     {"match_id", "market_type", "label", "probability" (0-100, calibrated),
-     optional "league_id", "kickoff", "odds" + "odds_source" (a real market price)}
+     optional "bits", "league_id", "kickoff", "odds" + "odds_source"}
 Every returned leg gets "odds" (market price, else the fair price 100/p) and
-"odds_source". Combined odds are the product of those; combined probability
-multiplies the legs as if independent, which flatters correlated legs.
+"odds_source". Combined probability multiplies the legs as if independent,
+which flatters correlated legs.
 """
+from itertools import combinations
 
 LEAGUE_CAP = 2
-WORTH_PLAYING_MARGIN = 1.05   # play only if your bookmaker pays 5% over fair
+WORTH_PLAYING_MARGIN = 1.05      # play only if your bookmaker pays 5% over fair
+EXCLUDED_MARKETS = {"double_chance"}
+PER_MATCH_OPTIONS = 2            # best two selections per match go into the search
+# Legs considered per slip size: the search is C(pool, size), so larger slips search fewer legs.
+SEARCH_POOL = {2: 60, 3: 36, 4: 26, 5: 22}
 
 TIERS = {
-    "banker":   {"label": "Banker",    "sizes": [2, 2, 2], "min_prob": 80.0,
-                 "blurb": "2 legs, each 80%+ model probability"},
-    "standard": {"label": "Standard",  "sizes": [3, 4, 3], "min_prob": 72.0,
-                 "blurb": "3-4 legs, each 72%+ model probability"},
-    "longshot": {"label": "Long shot", "sizes": [5, 5],    "min_prob": 70.0,
-                 "blurb": "5 legs, each 70%+ model probability. Most slips like this lose"},
+    "banker":   {"label": "Banker",    "sizes": [2, 2, 2], "min_prob": 72.0, "window": (1.50, 2.30),
+                 "blurb": "2 legs, each 72%+ model probability, model price about 1.5 to 2.3"},
+    "standard": {"label": "Standard",  "sizes": [3, 4, 3], "min_prob": 68.0, "window": (2.30, 4.50),
+                 "blurb": "3-4 legs, each 68%+, model price about 2.3 to 4.5"},
+    "longshot": {"label": "Long shot", "sizes": [5, 4],    "min_prob": 65.0, "window": (4.50, 9.00),
+                 "blurb": "4-5 legs, each 65%+, model price about 4.5 to 9. Most slips like this lose"},
 }
-
-
-def _one_per_match(options, min_prob):
-    """Best qualifying selection per match (highest probability; a real market
-    price breaks a tie)."""
-    best = {}
-    for o in options:
-        p = float(o["probability"])
-        if p < min_prob:
-            continue
-        key = o["match_id"]
-        rank = (p, 1 if o.get("odds") else 0)
-        if key not in best or rank > best[key][0]:
-            best[key] = (rank, o)
-    return [o for _rank, o in sorted(best.values(), key=lambda r: (-r[0][0], r[1]["match_id"]))]
 
 
 def _priced(option):
@@ -60,34 +56,79 @@ def _priced(option):
     else:
         row["odds"] = 100.0 / p
         row["odds_source"] = "model"
+    row["bits"] = float(row.get("bits") or 0.0)
     return row
+
+
+def _candidates(options, min_prob):
+    """Up to PER_MATCH_OPTIONS best selections per match (information first,
+    then probability), double chance excluded, ranked best first."""
+    by_match = {}
+    for o in options:
+        if o.get("market_type") in EXCLUDED_MARKETS or float(o["probability"]) < min_prob:
+            continue
+        by_match.setdefault(o["match_id"], []).append(_priced(o))
+    pool = []
+    for rows in by_match.values():
+        rows.sort(key=lambda r: (-r["bits"], -r["probability"]))
+        pool.extend(rows[:PER_MATCH_OPTIONS])
+    pool.sort(key=lambda r: (-r["bits"], -r["probability"], r["match_id"]))
+    return pool
+
+
+def _valid(combo, lo, hi):
+    if len({o["match_id"] for o in combo}) != len(combo):
+        return None
+    per_league = {}
+    for o in combo:
+        lg = o.get("league_id")
+        if lg is not None:
+            per_league[lg] = per_league.get(lg, 0) + 1
+            if per_league[lg] > LEAGUE_CAP:
+                return None
+    prob = 1.0
+    for o in combo:
+        prob *= o["probability"] / 100.0
+    fair = 1.0 / prob
+    return (prob, fair) if lo <= fair <= hi else None
+
+
+def _pool_for(pool, size, lo, hi):
+    """Candidates for one slip size, best first. Information leads; ties (and the
+    no-history case, where every leg has 0 bits) are broken by closeness to the
+    per-leg probability that would land mid-window, so the pool holds legs that
+    can actually reach the tier's return instead of only the safest ones."""
+    mid = (lo * hi) ** 0.5
+    target = 100.0 * (1.0 / mid) ** (1.0 / size)
+    ranked = sorted(pool, key=lambda o: (-round(o["bits"], 2), abs(o["probability"] - target), o["match_id"]))
+    return ranked[:SEARCH_POOL.get(size, 20)]
 
 
 def assemble_tier(options, tier):
     spec = TIERS[tier]
-    remaining = [_priced(o) for o in _one_per_match(options, spec["min_prob"])]
+    lo, hi = spec["window"]
+    pool = _candidates(options, spec["min_prob"])
     slips = []
     for size in spec["sizes"]:
-        picked, per_league = [], {}
-        for o in remaining:
-            lg = o.get("league_id")
-            if lg is not None and per_league.get(lg, 0) >= LEAGUE_CAP:
+        best = None
+        for combo in combinations(_pool_for(pool, size, lo, hi), size):
+            ok = _valid(combo, lo, hi)
+            if not ok:
                 continue
-            picked.append(o)
-            if lg is not None:
-                per_league[lg] = per_league.get(lg, 0) + 1
-            if len(picked) == size:
-                break
-        if len(picked) < size:
-            break                      # never force a slip out of weaker legs
-        ids = {o["match_id"] for o in picked}
-        remaining = [o for o in remaining if o["match_id"] not in ids]
+            prob, _fair = ok
+            key = (round(sum(o["bits"] for o in combo), 4), prob)
+            if best is None or key > best[0]:
+                best = (key, combo, prob)
+        if best is None:
+            break                      # never force a slip outside the window
+        _key, combo, prob = best
+        used = {o["match_id"] for o in combo}
+        pool = [o for o in pool if o["match_id"] not in used]
 
-        odds, prob = 1.0, 1.0
+        odds = 1.0
         legs = []
-        for o in picked:
+        for o in combo:
             odds *= o["odds"]
-            prob *= o["probability"] / 100.0
             leg = dict(o)
             leg["odds"] = round(o["odds"], 2)
             legs.append(leg)
