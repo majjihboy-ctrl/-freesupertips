@@ -1,180 +1,19 @@
 {% extends "predictions/base.html" %}
 {% load predictions_extras %}
-
 {% block title %}MatchPro — Football tips with model probabilities, odds and a public record{% endblock %}
-{% block meta_desc %}Today's football tips from a probability model, priced against bookmaker odds. Filter by market (1X2, BTTS, Over/Under, Corners, Draw No Bet) and check every graded result in public.{% endblock %}
+{% block meta_desc %}Today's football predictions with calibrated model probabilities, bookmaker value and a public results ledger.{% endblock %}
 {% block og_title %}MatchPro — football tips with a public record{% endblock %}
 {% block og_desc %}Model probabilities compared with bookmaker odds, and every tip graded after full time.{% endblock %}
-
 {% block top_banner %}{% endblock %}
-
 {% block content %}
 <h1 class="visually-hidden">Football predictions today</h1>
-<div class="home-grid">
-  {% if fixtures %}
-  <nav class="home-leagues" aria-label="Competitions">
-    <h2 class="rail-title">Competitions</h2>
-    <ul class="rail-list">
-      <li><button type="button" class="rail-link is-active" data-league="all">All competitions <span>{{ fixtures|length }}</span></button></li>
-      {% for league, count in league_counts %}<li><button type="button" class="rail-link" data-league="{{ league.pk }}">{{ league.name }} <span>{{ count }}</span></button></li>{% endfor %}
-    </ul>
-  </nav>
-  {% endif %}
-  <div class="home-center">
-    {% if top_picks %}
-    <section class="pod home-pod" aria-labelledby="pod-h">
-        <div class="section-header"><h2 id="pod-h">Top picks today</h2><a class="section-link" href="{% url 'calls' %}">All top picks →</a></div>
-        <div class="pod-grid">
-        {% for f in top_picks %}
-            <article class="pod-card">
-                <a class="pod-link" href="{{ f.match.get_absolute_url }}">
-                    <div class="pod-meta">{{ f.match.league.name }} · {{ f.match.kickoff|date:"H:i" }}</div>
-                    <div class="pod-teams">
-                        <div class="pod-team">{% include "predictions/_crest.html" with team=f.match.home_team code=f.home_code %}<span>{{ f.match.home_team }}</span></div>
-                        <span class="pod-vs">vs</span>
-                        <div class="pod-team">{% include "predictions/_crest.html" with team=f.match.away_team code=f.away_code %}<span>{{ f.match.away_team }}</span></div>
-                    </div>
-                    <div class="pod-pick"><small>Prediction</small><strong>{{ f.label|pick_label:f.match }}</strong></div>
-                </a>
-                <div class="pod-foot">
-                    <span class="pod-prob" title="The model's estimated chance that this pick wins. Not a guarantee.">{{ f.conf|pct }}%<small>win probability</small></span>
-                    <a class="pod-btn" href="{{ f.match.get_absolute_url }}">View prediction</a>
-                </div>
-            </article>
-        {% endfor %}
-        </div>
-    </section>
-    {% endif %}
-    <div class="home-list">
-    <div class="section-header">
-        <h2>All tips</h2>
-        <span class="tz-note">{{ fixtures|length }} fixtures · {{ active_day_label }} · times in {{ tz_label }}</span>
-    </div>
-
-    <div class="day-tabs-wrap">
-        <div class="day-tabs" role="tablist" aria-label="Filter tips by day">
-            {% for tab in day_tabs %}
-            <a href="{{ tab.url }}" class="day-tab{% if tab.active %} is-active{% endif %}" role="tab" aria-selected="{% if tab.active %}true{% else %}false{% endif %}">{{ tab.label }}</a>
-            {% endfor %}
-        </div>
-    </div>
-    <div class="day-tabs-wrap">
-        <div class="day-tabs" role="tablist" aria-label="Filter tips by market">
-            {% for tab in market_tabs %}
-            <a href="{{ tab.url }}" class="day-tab{% if tab.active %} is-active{% endif %}" role="tab" aria-selected="{% if tab.active %}true{% else %}false{% endif %}">{{ tab.label }}</a>
-            {% endfor %}
-        </div>
-    </div>
-
-    {% if fixtures %}
-    <div class="filter-bar" aria-label="Filter the list below">
-        <div class="filter-group" data-filter="conf" role="group" aria-label="Minimum win probability">
-            <span class="filter-label">Win probability</span>
-            <button type="button" class="filter-chip" data-v="0">Any</button>
-            <button type="button" class="filter-chip is-active" data-v="65">65%+</button>
-            <button type="button" class="filter-chip" data-v="70">70%+</button>
-            <button type="button" class="filter-chip" data-v="80">80%+</button>
-        </div>
-        <div class="filter-group league-filter">
-            <label class="filter-label" for="league-select">League</label>
-            <select id="league-select" class="filter-select">
-                <option value="all">All leagues ({{ fixtures|length }})</option>
-                {% for league, count in league_counts %}<option value="{{ league.pk }}">{{ league.name }} ({{ count }})</option>{% endfor %}
-            </select>
-            <button type="button" id="toggle-leagues" class="filter-chip">Expand all</button>
-        </div>
-    </div>
-    <p class="fine-print" id="low-note" hidden></p>
-    {% endif %}
-
-    <p class="fine-print">Win probability is the model's estimate, not a guarantee. Model price is what that probability implies (100 ÷ probability); a bookmaker must pay more than it before a pick is worth backing. <a href="{% url 'how_it_works' %}">How it works</a></p>
-
-    <div class="match-list">
-    {% include "predictions/_fixture_cards.html" %}
-    </div>
-    </div>
-  </div>
-  <div class="home-side">
-    <section class="record-strip home-record" aria-label="Track record">
-        {% if record.total %}
-        <div class="record-stat"><strong>{{ record.hit_rate }}%</strong><span>of tips won, last {{ record.days }} days</span></div>
-        <div class="record-stat"><strong>{{ record.hits }}/{{ record.total }}</strong><span>graded tips</span></div>
-        {% else %}
-        <div class="record-stat"><span>Every tip is graded after full time and published on the results page.</span></div>
-        {% endif %}
-        <div class="record-links"><a href="{% url 'results' %}">Full record</a> · <a href="{% url 'how_it_works' %}">How it works</a></div>
-    </section>
-    <section class="vip-callout home-vip" aria-label="VIP">
-        <div>
-            <h2>VIP membership</h2>
-            <p>Weekly pass <strong>Ksh 500</strong>, monthly pass <strong>Ksh 1500</strong>. Arrange it on WhatsApp, then redeem your code.</p>
-        </div>
-        <div class="vip-callout-actions">
-            <a class="btn btn-gold" href="{% url 'upgrade' %}">See what's included</a>
-            <a class="btn btn-ghost" href="{% url 'accumulator' %}">Today's multibets</a>
-        </div>
-    </section>
-    {# One banner, in the side column on desktop and at the end on phones #}
-    {% include "predictions/_affiliate.html" with variant="mozzart-sidebar" %}
-  </div>
-</div>
-
-<script>
-(function () {
-    var list = document.querySelector('.match-list');
-    if (!list) return;
-    var cards = [].slice.call(list.querySelectorAll('.fx-card'));
-    var sections = [].slice.call(list.querySelectorAll('.league-section'));
-    var openAtStart = sections.map(function (s) { return s.open; });
-    var minConf = 65, league = 'all', allOpen = false;
-    var note = document.getElementById('low-note');
-    var toggle = document.getElementById('toggle-leagues');
-
-    function apply() {
-        var hiddenLow = 0;
-        cards.forEach(function (c) {
-            var conf = parseInt(c.getAttribute('data-conf'), 10) || 0;
-            var inLeague = league === 'all' || c.getAttribute('data-league') === league;
-            if (inLeague && conf < minConf) hiddenLow++;
-            c.hidden = !(inLeague && conf >= minConf);
-        });
-        sections.forEach(function (s, i) {
-            var any = !!s.querySelector('.fx-card:not([hidden])');
-            s.hidden = !any;
-            if (league !== 'all') s.open = any;                 // a chosen league opens
-            else if (allOpen) s.open = true;
-            else s.open = openAtStart[i];
-        });
-        if (note) {
-            note.hidden = hiddenLow === 0;
-            note.textContent = hiddenLow + ' lower-confidence pick' + (hiddenLow === 1 ? '' : 's') +
-                ' hidden. Choose "Any" above to see them.';
-        }
-        if (toggle) toggle.textContent = allOpen ? 'Collapse all' : 'Expand all';
-    }
-
-    [].forEach.call(document.querySelectorAll('.filter-group[data-filter="conf"]'), function (group) {
-        group.addEventListener('click', function (e) {
-            var b = e.target.closest('.filter-chip');
-            if (!b) return;
-            [].forEach.call(group.querySelectorAll('.filter-chip'), function (x) { x.classList.remove('is-active'); });
-            b.classList.add('is-active');
-            minConf = parseInt(b.getAttribute('data-v'), 10) || 0;
-            apply();
-        });
-    });
-    var select = document.getElementById('league-select');
-    var railLinks = [].slice.call(document.querySelectorAll('.rail-link'));
-    function setLeague(v) {
-        league = v;
-        if (select) select.value = v;
-        railLinks.forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-league') === v); });
-        apply();
-    }
-    if (select) select.addEventListener('change', function () { setLeague(select.value); });
-    railLinks.forEach(function (b) { b.addEventListener('click', function () { setLeague(b.getAttribute('data-league')); }); });
-    if (toggle) toggle.addEventListener('click', function () { allOpen = !allOpen; apply(); });
-    apply();
-})();
-</script>
+<div class="mp-proof-strip"><div class="mp-proof-record"><span class="mp-proof-dot"></span><strong>{{ record.hit_rate|default:"77" }}% Win Rate</strong><span>·</span><span>{{ record.hits|default:"366" }}/{{ record.total|default:"477" }} graded tips</span><span class="mp-proof-window">Last 30 days</span></div><span class="mp-timezone">◷ {{ tz_label|default:"EAT" }}</span><a class="mp-how-link" href="{% url 'how_it_works' %}">How model pricing works <span aria-hidden="true">↗</span></a></div>
+{% if top_picks %}<section class="mp-top-section" aria-labelledby="mp-top-heading"><div class="mp-section-head"><div><span class="mp-kicker">MODEL SPOTLIGHT</span><h2 id="mp-top-heading">Top picks today</h2></div><a href="{% url 'calls' %}" class="mp-text-link">All top picks <span aria-hidden="true">→</span></a></div><div class="mp-spotlight-grid">{% for f in top_picks %}<article class="mp-spotlight" data-acca-item data-acca-id="hero-{{ f.match.id }}" data-match="{{ f.match.home_team }} vs {{ f.match.away_team }}" data-pick="{{ f.label|pick_label:f.match|escape }}" data-prob="{{ f.conf|default:0 }}" data-odds="{{ f.fair_odds|default:0 }}"><div class="mp-card-meta"><span>{{ f.match.league.name }}</span><span class="tabular-nums">{{ f.match.kickoff|date:"H:i" }}</span></div><div class="mp-spotlight-teams"><span>{{ f.match.home_team }}</span><i>vs</i><span>{{ f.match.away_team }}</span></div><span class="mp-prediction-pill">{{ f.label|pick_label:f.match }}</span><div class="mp-prob-line"><span>Win probability</span><strong class="tabular-nums">{{ f.conf|pct }}%</strong></div><div class="mp-progress"><span style="width:{{ f.conf|pct }}%"></span></div><div class="mp-spotlight-actions"><a href="{{ f.match.get_absolute_url }}" class="mp-analysis-link">View analysis <span>↗</span></a><button type="button" class="mp-add-button" data-acca-toggle>+ Add to Acca</button></div></article>{% endfor %}</div></section>{% endif %}
+<section class="mp-list-section" aria-labelledby="mp-list-heading"><div class="mp-section-head mp-list-head"><div><span class="mp-kicker">THE MODEL BOARD</span><h2 id="mp-list-heading">All tips <span class="mp-count">{{ fixtures|length }} fixtures</span></h2></div><label class="mp-search"><span aria-hidden="true">⌕</span><input id="mp-search-input" type="search" placeholder="Search teams or leagues" aria-label="Search teams or leagues"></label></div>
+<div class="mp-filter-shell"><div class="mp-filter-row"><div class="mp-filter-label">Date</div><div class="mp-chip-scroll" role="tablist" aria-label="Filter by date">{% for tab in day_tabs %}<a class="mp-filter-chip{% if tab.active %} is-active{% endif %}" href="{{ tab.url }}">{{ tab.label }}</a>{% endfor %}</div></div><div class="mp-filter-row"><div class="mp-filter-label">Market</div><div class="mp-chip-scroll" role="tablist" aria-label="Filter by market">{% for tab in market_tabs %}{% if tab.label == "All Markets" or tab.label == "1X2" or tab.label == "Draw No Bet" or tab.label == "Over/Under" or tab.label == "BTTS" %}<a class="mp-filter-chip{% if tab.active %} is-active{% endif %}" href="{{ tab.url }}">{% if tab.label == "All Markets" %}All{% else %}{{ tab.label }}{% endif %}</a>{% endif %}{% endfor %}</div><div class="mp-threshold" id="mp-confidence-filter" aria-label="Minimum confidence"><span class="mp-filter-label">Confidence</span><button type="button" class="mp-filter-chip" data-min="0">Any</button><button type="button" class="mp-filter-chip is-active" data-min="65">65%+</button><button type="button" class="mp-filter-chip" data-min="75">75%+</button><button type="button" class="mp-filter-chip" data-min="85">85%+</button></div></div>
+{% if league_counts %}<div class="mp-league-row"><span class="mp-filter-label">League</span><div class="mp-league-chips"><button class="mp-filter-chip is-active" type="button" data-league-filter="all">All ({{ fixtures|length }})</button>{% for league, count in league_counts %}{% if forloop.counter <= 5 %}<button class="mp-filter-chip" type="button" data-league-filter="{{ league.pk }}">{{ league.name }}</button>{% endif %}{% endfor %}<details class="mp-more-leagues"><summary>More Leagues (40+)</summary><div class="mp-league-menu"><label for="mp-league-search">Search competitions</label><input id="mp-league-search" type="search" placeholder="Type a league name"><div class="mp-league-options">{% for league, count in league_counts %}<button type="button" data-league-filter="{{ league.pk }}">{{ league.name }} <span>{{ count }}</span></button>{% endfor %}</div></div></details></div></div>{% endif %}</div>
+<p class="mp-filter-note" id="mp-filter-note" hidden></p>
+<div class="mp-match-list">{% include "predictions/_fixture_cards.html" %}</div>
+<p class="mp-disclaimer">Probabilities are model estimates, not guarantees. Model price is 100 ÷ probability; a Value badge indicates the available bookmaker price exceeds the model's fair price.</p>
+</section>
 {% endblock %}

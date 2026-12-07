@@ -3,228 +3,44 @@
 <html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="description" content="{% block meta_desc %}Football tips from a probability model, priced against bookmaker odds, with every result graded in public.{% endblock %}">
     <meta property="og:title" content="{% block og_title %}MatchPro{% endblock %}">
     <meta property="og:description" content="{% block og_desc %}Football tips with model probabilities, odds and a public record.{% endblock %}">
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="MatchPro">
-    <meta property="og:url" content="{% canonical_url %}">
-    <meta property="og:image" content="{% abs_static 'predictions/og-image.png' %}">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:image" content="{% abs_static 'predictions/og-image.png' %}">
-    <link rel="icon" type="image/png" href="{% static 'predictions/favicon.png' %}">
-    <link rel="canonical" href="{% canonical_url %}">
-    <link rel="manifest" href="{% url 'web_manifest' %}">
-    <meta name="theme-color" content="#0f5132" id="theme-color-meta">
+    <meta property="og:type" content="website"><meta property="og:site_name" content="MatchPro">
+    <meta property="og:url" content="{% canonical_url %}"><meta property="og:image" content="{% abs_static 'predictions/og-image.png' %}">
+    <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="{% abs_static 'predictions/og-image.png' %}">
+    <link rel="icon" type="image/png" href="{% static 'predictions/favicon.png' %}"><link rel="canonical" href="{% canonical_url %}">
+    <link rel="manifest" href="{% url 'web_manifest' %}"><meta name="theme-color" content="#090D16" id="theme-color-meta">
     <title>{% block title %}MatchPro — Football tips with a public record{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'predictions/styles.css' %}">
-    <link rel="stylesheet" href="{% static 'predictions/theme.css' %}">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="{% static 'predictions/upgrade.css' %}">
-    <script>
-        /* Runs before first paint so the page never flashes the wrong
-           theme. Kept inline (not in app.js) specifically so it blocks
-           rendering at this point in <head>. */
-        (function () {
-            try {
-                var stored = localStorage.getItem('theme');
-                var theme = stored || 'dark';
-                document.documentElement.setAttribute('data-theme', theme);
-            } catch (e) {
-                document.documentElement.setAttribute('data-theme', 'light');
-            }
-        })();
-    </script>
-    {% block schema %}{% endblock %}
-    {% block extra_head %}{% endblock %}
+    <link rel="stylesheet" href="{% static 'predictions/styles.css' %}"><link rel="stylesheet" href="{% static 'predictions/theme.css' %}"><link rel="stylesheet" href="{% static 'predictions/upgrade.css' %}"><link rel="stylesheet" href="{% static 'predictions/matchpro.css' %}">
+    <script>(function(){try{document.documentElement.dataset.theme=localStorage.getItem('theme')||'dark'}catch(e){document.documentElement.dataset.theme='dark'}})();</script>
+    {% block schema %}{% endblock %}{% block extra_head %}{% endblock %}
 </head>
 <body>
-
-<header class="site-header">
-    <div class="header-top">
-        <a href="{% url 'home' %}" class="logo" aria-label="Home">
-            {% include "predictions/_logo.html" %}
-            <span class="logo-text">Match<span>Pro</span></span>
-        </a>
-
-        <nav class="header-nav" aria-label="Main">
-            <a href="{% url 'home' %}" class="{% if request.resolver_match.url_name == 'home' %}active{% endif %}">Tips</a>
-            <a href="{% url 'calls' %}" class="{% if request.resolver_match.url_name == 'calls' %}active{% endif %}">Top picks</a>
-            <a href="{% url 'results' %}" class="{% if request.resolver_match.url_name == 'results' %}active{% endif %}">Results</a>
-            <a href="{% url 'accumulator' %}" class="{% if request.resolver_match.url_name == 'accumulator' %}active{% endif %}">Acca</a>
-            {% if not user.is_authenticated or not user.profile.is_vip_active and not user.is_staff %}
-                <a href="{% url 'upgrade' %}">VIP</a>
-            {% endif %}
+<header class="mp-header">
+    <div class="mp-header-inner">
+        <a href="{% url 'home' %}" class="mp-brand" aria-label="MatchPro home"><span class="mp-mark">MP</span><span>Match<span class="mp-brand-pro">Pro</span></span></a>
+        <nav class="mp-nav" aria-label="Main navigation">
+            <a href="{% url 'home' %}" class="{% if request.resolver_match.url_name == 'home' or request.resolver_match.url_name == 'tips_page' %}is-active{% endif %}">Tips</a>
+            <a href="{% url 'calls' %}" class="{% if request.resolver_match.url_name == 'calls' %}is-active{% endif %}">Top Picks</a>
+            <a href="{% url 'accumulator' %}" class="{% if request.resolver_match.url_name == 'accumulator' %}is-active{% endif %}">Acca</a>
+            <a href="{% url 'results' %}" class="{% if request.resolver_match.url_name == 'results' %}is-active{% endif %}">Results</a>
         </nav>
-
-        <div class="header-actions">
-            <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
-                <svg class="theme-toggle-icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M2.5 12h2.4M19.1 12h2.4M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7"/></svg>
-                <svg class="theme-toggle-icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5a8.5 8.5 0 1 1-9.5-11.9 7 7 0 0 0 9.5 11.9z"/></svg>
-            </button>
-
-            {% if user.is_authenticated %}
-                <a href="{% url 'profile' %}" class="header-profile desktop-only" title="Profile">
-                    {% if user.profile.is_vip_active or user.is_staff %}<span class="badge-vip">VIP</span>{% endif %}
-                    <span class="header-avatar">{{ user.username|slice:":1"|upper }}</span>
-                </a>
-            {% else %}
-                <a href="{% url 'login' %}" class="header-login desktop-only">Login</a>
-            {% endif %}
-
-            <button type="button" id="nav-toggle" class="nav-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-nav">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
-            </button>
+        <div class="mp-header-actions">
+            {% if user.is_authenticated %}<a class="mp-login" href="{% url 'profile' %}">{{ user.username }}</a>{% else %}<a class="mp-login" href="{% url 'login' %}">Log in</a>{% endif %}
+            {% if not user.is_authenticated or not user.profile.is_vip_active and not user.is_staff %}<a class="mp-vip-cta" href="{% url 'upgrade' %}" data-vip-modal>Upgrade to VIP</a>{% endif %}
         </div>
     </div>
-
-    <nav id="mobile-nav" class="mobile-nav">
-        <a href="{% url 'home' %}">Tips</a>
-        <a href="{% url 'calls' %}">Top picks</a>
-        <a href="{% url 'results' %}">Results</a>
-        <a href="{% url 'accumulator' %}">Acca</a>
-        {% if not user.is_authenticated or not user.profile.is_vip_active and not user.is_staff %}
-            <a href="{% url 'upgrade' %}" class="vip-link">Upgrade to VIP</a>
-        {% endif %}
-        {% if user.is_authenticated %}
-            <a href="{% url 'profile' %}">Profile</a>
-            <a href="{% url 'password_change' %}">Change Password</a>
-            {% if user.is_staff %}<a href="/admin/">Admin</a>{% endif %}
-            <form method="post" action="{% url 'logout' %}">
-                {% csrf_token %}
-                <button type="submit" class="mobile-nav-logout">Logout</button>
-            </form>
-        {% else %}
-            <a href="{% url 'login' %}">Login</a>
-            <a href="{% url 'register' %}">Create account</a>
-        {% endif %}
-    </nav>
 </header>
-
-{% if live_matches %}
-<div class="live-ticker">
-    <div class="ticker-label">LIVE</div>
-    <div class="ticker-wrap">
-        <div class="ticker-move">
-            {% for match in live_matches %}
-            <span class="ticker-item">
-                {{ match.home_team }} {{ match.home_score|default:"0" }} - {{ match.away_score|default:"0" }} {{ match.away_team }}
-                <span class="live-dot"></span>
-            </span>
-            {% endfor %}
-        </div>
-    </div>
-</div>
-{% endif %}
-
-{% if messages %}
-<div class="messages">
-    {% for message in messages %}
-    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
-    {% endfor %}
-</div>
-{% endif %}
-
-{# Top affiliate banner. Pages may override this block to place it lower (the home page puts it under the record strip). #}
-{% block top_banner %}{% include "predictions/_affiliate.html" with variant="mozzart-top" %}{% endblock %}
-
-{% block subnav %}{% endblock %}
-
-<main class="container has-mobile-cta">
-    {% block content %}{% endblock %}
-</main>
-
-{# Mobile bottom tab bar — primary navigation on phones #}
-<nav class="mobile-cta-bar" aria-label="Primary">
-    <a href="{% url 'home' %}" class="mobile-tab {% if request.resolver_match.url_name == 'home' %}active{% endif %}">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9a1 1 0 0 0 1 1H10v-5.5h4V20h3.5a1 1 0 0 0 1-1v-9"/></svg>
-        Tips
-    </a>
-    <a href="{% url 'calls' %}" class="mobile-tab {% if request.resolver_match.url_name == 'calls' %}active{% endif %}">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.9 6.3.8-4.7 4.4 1.2 6.3L12 17.3l-5.5 3.1 1.2-6.3-4.7-4.4 6.3-.8L12 3Z"/></svg>
-        Top picks
-    </a>
-    <a href="{% url 'accumulator' %}" class="mobile-tab mobile-tab-accent {% if request.resolver_match.url_name == 'accumulator' %}active{% endif %}">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 4 8 4-8 4-8-4 8-4Z"/><path d="m4 12 8 4 8-4"/><path d="m4 16 8 4 8-4"/></svg>
-        Acca
-    </a>
-    <a href="{% url 'results' %}" class="mobile-tab {% if request.resolver_match.url_name == 'results' %}active{% endif %}">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M12 20V4M20 20v-7"/></svg>
-        Results
-    </a>
-    {% if user.is_authenticated %}
-    <a href="{% url 'profile' %}" class="mobile-tab {% if request.resolver_match.url_name == 'profile' %}active{% endif %}">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1.2-3.8 4-5.5 7-5.5s5.8 1.7 7 5.5"/></svg>
-        Profile
-    </a>
-    {% else %}
-    <a href="{% url 'login' %}" class="mobile-tab {% if request.resolver_match.url_name == 'login' %}active{% endif %}">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1.2-3.8 4-5.5 7-5.5s5.8 1.7 7 5.5"/></svg>
-        Login
-    </a>
-    {% endif %}
-</nav>
-
-<footer class="site-footer">
-    {# Text-only strip; also carries the 22Bet tracking pixel, so it stays. The image banners are limited to the top of the page. #}
-    {% include "predictions/_affiliate.html" with variant="footer" %}
-    <p>MatchPro — football tips with a public record. <a href="{% url 'how_it_works' %}">How it works</a> · <a href="{% url 'results' %}">Results</a></p>
-    <p class="fine-print">18+ only. Probabilities are model estimates, not guarantees. Betting carries risk: gamble responsibly.</p>
-</footer>
-
-<div id="page-loader">
-    <div class="loader-content">
-        <div class="skeleton skeleton-title"></div>
-        <div class="skeleton skeleton-text"></div>
-        <div class="skeleton skeleton-text" style="width:80%;"></div>
-    </div>
-</div>
-
-<script src="{% static 'predictions/app.js' %}"></script>
-<script>
-    (function () {
-        var THEME_COLORS = { dark: '#0e1720', light: '#0f5132' };
-        var btn = document.getElementById('theme-toggle');
-        var meta = document.getElementById('theme-color-meta');
-
-        function applyThemeColor(theme) {
-            if (meta) meta.setAttribute('content', THEME_COLORS[theme] || THEME_COLORS.dark);
-        }
-        applyThemeColor(document.documentElement.getAttribute('data-theme') || 'light');
-
-        if (btn) {
-            btn.addEventListener('click', function () {
-                var current = document.documentElement.getAttribute('data-theme') || 'light';
-                var next = current === 'dark' ? 'light' : 'dark';
-                document.documentElement.setAttribute('data-theme', next);
-                applyThemeColor(next);
-                try { localStorage.setItem('theme', next); } catch (e) {}
-            });
-        }
-
-        var navBtn = document.getElementById('nav-toggle');
-        var nav = document.getElementById('mobile-nav');
-        if (navBtn && nav) {
-            var closeNav = function () {
-                nav.classList.remove('open');
-                navBtn.setAttribute('aria-expanded', 'false');
-            };
-            navBtn.addEventListener('click', function () {
-                var isOpen = nav.classList.toggle('open');
-                navBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-            });
-            nav.addEventListener('click', function (e) {
-                if (e.target.tagName === 'A') closeNav();
-            });
-            document.addEventListener('click', function (e) {
-                if (nav.classList.contains('open') && !nav.contains(e.target) && !navBtn.contains(e.target)) closeNav();
-            });
-        }
-    })();
-</script>
-{% block extra_js %}{% endblock %}
-</body>
-</html>
+{% if live_matches %}<div class="live-ticker"><div class="ticker-label">LIVE</div><div class="ticker-wrap"><div class="ticker-move">{% for match in live_matches %}<span class="ticker-item">{{ match.home_team }} {{ match.home_score|default:"0" }} - {{ match.away_score|default:"0" }} {{ match.away_team }} <span class="live-dot"></span></span>{% endfor %}</div></div></div>{% endif %}
+{% if messages %}<div class="messages mp-messages">{% for message in messages %}<div class="alert alert-{{ message.tags }}">{{ message }}</div>{% endfor %}</div>{% endif %}
+{% block top_banner %}{% endblock %}{% block subnav %}{% endblock %}
+<main class="container mp-container">{% block content %}{% endblock %}</main>
+<footer class="site-footer mp-footer">{% include "predictions/_affiliate.html" with variant="footer" %}<p>MatchPro — football tips with a public record. <a href="{% url 'how_it_works' %}">How the model works</a> · <a href="{% url 'results' %}">Results</a></p><p class="fine-print">18+ only. Probabilities are model estimates, not guarantees. Betting carries risk: gamble responsibly.</p></footer>
+<div class="mp-modal" id="vip-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="vip-modal-title"><div class="mp-modal-backdrop" data-modal-close></div><section class="mp-modal-panel"><button class="mp-modal-close" type="button" aria-label="Close" data-modal-close>×</button><span class="mp-kicker">MATCHPRO VIP</span><h2 id="vip-modal-title">Upgrade instantly with M-Pesa</h2><p class="mp-muted">Choose a pass and enter the Safaricom number to receive an STK Push.</p><div class="mp-plan-options"><label class="mp-plan"><input type="radio" name="mp-plan" value="500" checked><span><b>Weekly</b><strong>Ksh 500</strong></span></label><label class="mp-plan"><input type="radio" name="mp-plan" value="1500"><span><b>Monthly</b><strong>Ksh 1,500</strong></span></label></div><label class="mp-phone-label" for="mp-phone">Kenyan phone number</label><input id="mp-phone" class="mp-phone" type="tel" inputmode="tel" placeholder="07XX XXX XXX" autocomplete="tel" pattern="(?:\\+?254|0)?7[0-9]{8}"><button id="mp-stk-submit" class="mp-stk-button" type="button">Send M-Pesa prompt</button><div class="mp-payment-state" id="mp-payment-state" aria-live="polite" hidden></div><p class="mp-payment-note">M-Pesa checkout will be available once payment processing is connected. Existing VIP activation remains available on the upgrade page.</p></section></div>
+<div id="page-loader"><div class="loader-content"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-text"></div><div class="skeleton skeleton-text" style="width:80%"></div></div></div>
+<script src="{% static 'predictions/app.js' %}"></script><script src="{% static 'predictions/matchpro.js' %}"></script>{% block extra_js %}{% endblock %}
+</body></html>
