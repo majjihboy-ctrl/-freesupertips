@@ -101,8 +101,8 @@ class ChoiceTests(SimpleTestCase):
 class HomeLayoutTests(TestCase):
     def test_banner_sits_below_record_strip(self):
         html = self.client.get(reverse("home")).content.decode()
-        strip = html.find('class="record-strip"')
-        banner = html.find("aff-frame--banner")
+        strip = html.find('class="record-strip')
+        banner = html.find("aff-frame--sidebar")
         self.assertGreater(strip, 0)
         self.assertGreater(banner, strip)
 

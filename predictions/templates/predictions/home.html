@@ -10,23 +10,19 @@
 
 {% block content %}
 <h1 class="visually-hidden">Football predictions today</h1>
-<div class="home-main">
-
-    <section class="record-strip" aria-label="Track record">
-        {% if record.total %}
-        <div class="record-stat"><strong>{{ record.hit_rate }}%</strong><span>of tips won, last {{ record.days }} days</span></div>
-        <div class="record-stat"><strong>{{ record.hits }}/{{ record.total }}</strong><span>graded tips</span></div>
-        {% else %}
-        <div class="record-stat"><span>Every tip is graded after full time and published on the results page.</span></div>
-        {% endif %}
-        <div class="record-links"><a href="{% url 'results' %}">Full record</a> · <a href="{% url 'how_it_works' %}">How it works</a></div>
-    </section>
-
-    {# One banner, under the record so proof comes first #}
-    {% include "predictions/_affiliate.html" with variant="mozzart-top" %}
-
+<div class="home-grid">
+  {% if fixtures %}
+  <nav class="home-leagues" aria-label="Competitions">
+    <h2 class="rail-title">Competitions</h2>
+    <ul class="rail-list">
+      <li><button type="button" class="rail-link is-active" data-league="all">All competitions <span>{{ fixtures|length }}</span></button></li>
+      {% for league, count in league_counts %}<li><button type="button" class="rail-link" data-league="{{ league.pk }}">{{ league.name }} <span>{{ count }}</span></button></li>{% endfor %}
+    </ul>
+  </nav>
+  {% endif %}
+  <div class="home-center">
     {% if top_picks %}
-    <section class="pod" aria-labelledby="pod-h">
+    <section class="pod home-pod" aria-labelledby="pod-h">
         <div class="section-header"><h2 id="pod-h">Top picks today</h2><a class="section-link" href="{% url 'calls' %}">All top picks →</a></div>
         <div class="pod-grid">
         {% for f in top_picks %}
@@ -49,18 +45,7 @@
         </div>
     </section>
     {% endif %}
-
-    <section class="vip-callout" aria-label="VIP">
-        <div>
-            <h2>Go VIP</h2>
-            <p>The daily accumulator with VIP extras. Weekly pass <strong>Ksh 500</strong>, monthly pass <strong>Ksh 1500</strong>. Pay on WhatsApp, redeem your code, done.</p>
-        </div>
-        <div class="vip-callout-actions">
-            <a class="btn btn-gold" href="{% url 'upgrade' %}">See VIP plans</a>
-            <a class="btn btn-ghost" href="{% url 'accumulator' %}">Today's acca</a>
-        </div>
-    </section>
-
+    <div class="home-list">
     <div class="section-header">
         <h2>All tips</h2>
         <span class="tz-note">{{ fixtures|length }} fixtures · {{ active_day_label }} · times in {{ tz_label }}</span>
@@ -107,6 +92,31 @@
     <div class="match-list">
     {% include "predictions/_fixture_cards.html" %}
     </div>
+    </div>
+  </div>
+  <div class="home-side">
+    <section class="record-strip home-record" aria-label="Track record">
+        {% if record.total %}
+        <div class="record-stat"><strong>{{ record.hit_rate }}%</strong><span>of tips won, last {{ record.days }} days</span></div>
+        <div class="record-stat"><strong>{{ record.hits }}/{{ record.total }}</strong><span>graded tips</span></div>
+        {% else %}
+        <div class="record-stat"><span>Every tip is graded after full time and published on the results page.</span></div>
+        {% endif %}
+        <div class="record-links"><a href="{% url 'results' %}">Full record</a> · <a href="{% url 'how_it_works' %}">How it works</a></div>
+    </section>
+    <section class="vip-callout home-vip" aria-label="VIP">
+        <div>
+            <h2>VIP membership</h2>
+            <p>Weekly pass <strong>Ksh 500</strong>, monthly pass <strong>Ksh 1500</strong>. Arrange it on WhatsApp, then redeem your code.</p>
+        </div>
+        <div class="vip-callout-actions">
+            <a class="btn btn-gold" href="{% url 'upgrade' %}">See what's included</a>
+            <a class="btn btn-ghost" href="{% url 'accumulator' %}">Today's multibets</a>
+        </div>
+    </section>
+    {# One banner, in the side column on desktop and at the end on phones #}
+    {% include "predictions/_affiliate.html" with variant="mozzart-sidebar" %}
+  </div>
 </div>
 
 <script>
@@ -154,7 +164,15 @@
         });
     });
     var select = document.getElementById('league-select');
-    if (select) select.addEventListener('change', function () { league = select.value; apply(); });
+    var railLinks = [].slice.call(document.querySelectorAll('.rail-link'));
+    function setLeague(v) {
+        league = v;
+        if (select) select.value = v;
+        railLinks.forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-league') === v); });
+        apply();
+    }
+    if (select) select.addEventListener('change', function () { setLeague(select.value); });
+    railLinks.forEach(function (b) { b.addEventListener('click', function () { setLeague(b.getAttribute('data-league')); }); });
     if (toggle) toggle.addEventListener('click', function () { allOpen = !allOpen; apply(); });
     apply();
 })();

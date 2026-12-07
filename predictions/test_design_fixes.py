@@ -93,7 +93,7 @@ class HomeDesignTests(TestCase):
         for i, c in enumerate((80, 78, 76)):
             self._fixture(self.big, f"Home {i}", f"Away {i}", c)
         html = self._html()
-        hero = html[html.index('class="pod"'):]
+        hero = html[html.index('class="pod home-pod"'):]
         hero = hero[:hero.index("</section>")]
         self.assertNotIn("Enugu Rangers", hero)
         self.assertEqual(hero.count('class="pod-card"'), 3)
@@ -103,7 +103,7 @@ class HomeDesignTests(TestCase):
         self._fixture(self.small, "Enugu Rangers", "Inter Lagos", 93)
         self._fixture(self.big, "Home 0", "Away 0", 80)
         hero = self._html()
-        hero = hero[hero.index('class="pod"'):]
+        hero = hero[hero.index('class="pod home-pod"'):]
         self.assertIn("Enugu Rangers", hero[:hero.index("</section>")])
 
     def test_labels_use_full_names_and_one_style(self):

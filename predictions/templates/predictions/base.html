@@ -1,6 +1,6 @@
 {% load static predictions_extras %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover">
@@ -31,7 +31,7 @@
         (function () {
             try {
                 var stored = localStorage.getItem('theme');
-                var theme = stored || 'light';
+                var theme = stored || 'dark';
                 document.documentElement.setAttribute('data-theme', theme);
             } catch (e) {
                 document.documentElement.setAttribute('data-theme', 'light');

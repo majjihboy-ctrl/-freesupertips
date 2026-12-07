@@ -4,6 +4,8 @@
 {% block title %}Results & Accuracy — MatchPro{% endblock %}
 {% block meta_desc %}Our track record — model-generated picks from the last {{ lookback_days }} days, marked hit or miss against the final score.{% endblock %}
 
+{% block top_banner %}{% endblock %}
+
 {% block content %}
 <h1 class="page-title">Results &amp; Accuracy — Last {{ lookback_days }} Days</h1>
 
@@ -23,6 +25,8 @@
 </div>
 <p class="record-def">One tip per match, graded after full time. Draws on draw-no-bet picks ({{ voids }} in this window) are void and counted in neither column. This is the same record shown on the homepage{% if calls_record.total %}; our {{ calls_floor }}%+ picks within it won {{ calls_record.pct }}% ({{ calls_record.hits }} of {{ calls_record.total }}){% endif %}. Hit rate is not profit: it shows how often a tip won, not what it paid.</p>
 {% if tip_count > predictions|length %}<p class="record-def">The list below shows the latest {{ predictions|length }} of {{ tip_count }} graded tips; the numbers above count all {{ tip_count }}.</p>{% endif %}
+
+{% include "predictions/_affiliate.html" with variant="mozzart-top" %}
 
 {% if market_stats %}
 <div class="market-stats">
@@ -54,32 +58,39 @@
 </div>
 {% endif %}
 
-<div class="match-list results-list">
-{% for prediction in predictions %}
-<article class="fx-card result-fx">
-    <div class="fx-meta">
-        <span>{{ prediction.match.kickoff|date:"M j" }} · <strong class="result-score">{{ prediction.match.home_score }}–{{ prediction.match.away_score }}</strong></span>
-        {% if prediction.was_hit == True %}
-            <span class="result-badge hit">WIN</span>
-        {% elif prediction.was_hit == False %}
-            <span class="result-badge miss">LOSS</span>
-        {% else %}
-            <span class="result-badge push">PUSH</span>
-        {% endif %}
-    </div>
-    <div class="fx-team">
-        {% if prediction.match.home_team|team_logo_url %}
-        <img class="fx-logo" src="{{ prediction.match.home_team|team_logo_url }}" alt="" width="24" height="24" loading="lazy"
-             onerror="this.style.display='none'">
-        {% endif %}
-        <span class="fx-name">{{ prediction.match.home_team }} vs {{ prediction.match.away_team }}</span>
-    </div>
-    <div class="fx-footer">
-        <div class="fx-pick-block">
-            <span class="fx-chip">{{ prediction.prediction|short_pick }}</span>
+{% regroup predictions by match.kickoff|date:"Y-m-d" as days %}
+<div class="results-days">
+{% for day in days %}
+<details class="day-group"{% if forloop.counter <= 3 %} open{% endif %}>
+    <summary class="day-head">
+        <span class="day-name">{{ day.list.0.match.kickoff|date:"l j M" }}</span>
+        <span class="day-tally"><strong>{{ day.list|hits }}</strong> won · <strong>{{ day.list|losses }}</strong> lost</span>
+    </summary>
+    <div class="match-list results-list">
+    {% for prediction in day.list %}
+    <article class="fx-card result-fx">
+        <div class="fx-meta">
+            <span>{{ prediction.match.kickoff|date:"H:i" }} · <strong class="result-score">{{ prediction.match.home_score }}–{{ prediction.match.away_score }}</strong></span>
+            {% if prediction.was_hit == True %}
+                <span class="result-badge hit">WIN</span>
+            {% elif prediction.was_hit == False %}
+                <span class="result-badge miss">LOSS</span>
+            {% else %}
+                <span class="result-badge push">PUSH</span>
+            {% endif %}
         </div>
+        <div class="fx-team">
+            <span class="fx-name">{{ prediction.match.home_team }} vs {{ prediction.match.away_team }}</span>
+        </div>
+        <div class="fx-footer">
+            <div class="fx-pick-block">
+                <span class="fx-chip">{{ prediction.prediction|pick_label:prediction.match }}</span>
+            </div>
+        </div>
+    </article>
+    {% endfor %}
     </div>
-</article>
+</details>
 {% empty %}
 <div class="empty-cell">
     <div class="empty-title">No finished picks yet</div>

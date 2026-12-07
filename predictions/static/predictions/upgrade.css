@@ -76,7 +76,7 @@ h1 { font-weight: 700; }
     background: var(--text);
     color: var(--bg-panel);
     padding: 0.4rem 0.8rem;
-    font-size: 0.78rem;
+    font-size: 0.8rem;
     font-weight: 700;
 }
 [data-theme="dark"] .fx-chip { background: var(--green-bg); color: var(--green); }
@@ -105,7 +105,7 @@ h1 { font-weight: 700; }
 
 /* ---- big single-number summaries (results, multibet odds) ---- */
 .stat-value { font-size: 2rem; font-weight: 700; line-height: 1.05; }
-.stat-label { font-size: 0.78rem; }
+.stat-label { font-size: 0.8rem; }
 
 /* ---- mobile bottom bar: larger targets, accent on the active tab ---- */
 .mobile-cta-bar { box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08); }

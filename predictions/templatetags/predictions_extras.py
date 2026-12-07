@@ -353,3 +353,14 @@ AFFILIATE_LINKS = {
 @register.simple_tag
 def aff_url(name):
     return AFFILIATE_LINKS[name]
+
+
+@register.filter
+def hits(items):
+    """Number of graded wins in a list of predictions (was_hit is True)."""
+    return sum(1 for p in items if getattr(p, "was_hit", None) is True)
+
+
+@register.filter
+def losses(items):
+    return sum(1 for p in items if getattr(p, "was_hit", None) is False)

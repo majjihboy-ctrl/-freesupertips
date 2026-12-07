@@ -193,7 +193,7 @@ img {
     background: var(--bg-raised);
     border: 1px solid var(--img-border);
     font-family: var(--font-mono);
-    font-size: 0.62rem;
+    font-size: 0.8rem;
     font-weight: 700;
     color: var(--text-muted);
     text-transform: uppercase;
@@ -354,7 +354,7 @@ img {
 }
 
 .hero-banker-tag {
-    font-size: 0.75rem;
+    font-size: 0.8rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -530,7 +530,7 @@ img {
     background: var(--gold);
     color: #241a00;
     padding: 0.2rem 0.55rem;
-    font-size: 0.62rem;
+    font-size: 0.8rem;
     font-weight: 800;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -697,7 +697,7 @@ img {
 .promo-banner a { color: var(--gold); text-decoration: none; }
 .promo-banner a:hover { color: var(--gold-hover); }
 .promo-tag {
-    font-size: 0.7rem;
+    font-size: 0.8rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -752,7 +752,7 @@ img {
     margin-top: 1.25rem;
 }
 .side-panel h3 {
-    font-size: 0.7rem;
+    font-size: 0.8rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.07em;
@@ -799,7 +799,7 @@ img {
 }
 .league-list .count {
     font-family: var(--font-mono);
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     color: var(--text-faint);
 }
 
@@ -854,7 +854,7 @@ img {
     padding: 0.75rem 1.1rem;
     background: var(--bg-inset);
     border-bottom: 1px solid var(--border);
-    font-size: 0.65rem;
+    font-size: 0.8rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -869,7 +869,7 @@ img {
     padding: 0.6rem 1.1rem;
     background: var(--bg-raised);
     border-bottom: 1px solid var(--border);
-    font-size: 0.78rem;
+    font-size: 0.8rem;
     font-weight: 700;
     color: var(--text-muted);
 }
@@ -906,7 +906,7 @@ img {
 }
 .match-fixture .kickoff {
     font-family: var(--font-mono);
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     color: var(--text-faint);
     width: 38px;
     flex-shrink: 0;
@@ -965,7 +965,7 @@ img {
     justify-self: center;
     font-family: var(--font-mono);
     font-weight: 800;
-    font-size: 0.75rem;
+    font-size: 0.8rem;
     color: var(--gold);
     background: var(--gold-bg);
     border: 1px solid rgba(242, 181, 68, 0.4);
@@ -984,7 +984,7 @@ img {
     justify-self: center;
     font-family: var(--font-mono);
     font-weight: 700;
-    font-size: 0.75rem;
+    font-size: 0.8rem;
     color: var(--text-faint);
     background: var(--bg-inset);
     border: 1px solid var(--border);
@@ -1034,12 +1034,12 @@ img {
 }
 .match-time {
     font-family: var(--font-mono);
-    font-size: 0.78rem;
+    font-size: 0.8rem;
     color: var(--text-muted);
 }
 .more-tips-link {
     display: block;
-    font-size: 0.7rem;
+    font-size: 0.8rem;
     color: var(--green);
     margin-top: 0.15rem;
 }
@@ -1084,7 +1084,7 @@ img {
     border-radius: 999px;
     border: 1px solid var(--border);
     background: var(--bg-panel);
-    font-size: 0.75rem;
+    font-size: 0.8rem;
     font-weight: 600;
     color: var(--text-muted);
     white-space: nowrap;
@@ -1103,7 +1103,7 @@ img {
     font-style: normal;
     font-family: var(--font-mono);
     color: var(--text-faint);
-    font-size: 0.68rem;
+    font-size: 0.8rem;
 }
 
 .league-row {
@@ -1138,7 +1138,7 @@ img {
     padding: 0.3rem 0.7rem;
     border-radius: var(--radius-pill);
     font-weight: 700;
-    font-size: 0.68rem;
+    font-size: 0.8rem;
     text-transform: uppercase;
     letter-spacing: 0.03em;
 }
@@ -1202,7 +1202,7 @@ img {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     color: var(--text-faint);
     margin-bottom: 0.4rem;
 }
@@ -1243,7 +1243,7 @@ img {
     color: #241a00;
     padding: 0.4rem 0.85rem;
     border-radius: var(--radius-pill);
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     font-weight: 700;
 }
 .btn-lock:hover {
@@ -1252,7 +1252,7 @@ img {
 }
 
 .disclaimer {
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     color: var(--text-faint);
     line-height: 1.6;
     padding: 0 0.25rem;
@@ -1311,12 +1311,12 @@ img {
     justify-content: space-between;
     gap: 0.5rem;
     margin-bottom: 0.55rem;
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     color: var(--text-faint);
 }
 .derby-chip {
     flex-shrink: 0;
-    font-size: 0.65rem;
+    font-size: 0.8rem;
     font-weight: 700;
     padding: 0.18rem 0.5rem;
     border-radius: 999px;
@@ -1346,7 +1346,7 @@ img {
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.62rem;
+    font-size: 0.8rem;
     font-weight: 700;
     color: #fff;
     text-shadow: 0 1px 1px rgba(0,0,0,0.3);
@@ -1382,7 +1382,7 @@ img {
     border-radius: 999px;
     background: var(--green-bg);
     color: var(--green);
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     font-weight: 800;
     letter-spacing: 0.01em;
     white-space: nowrap;
@@ -1399,7 +1399,7 @@ img {
     line-height: 1.15;
 }
 .fx-conf-label {
-    font-size: 0.62rem;
+    font-size: 0.8rem;
     color: var(--text-faint);
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -1418,7 +1418,7 @@ img {
     flex-shrink: 0;
 }
 .fx-odds-label, .odds-label {
-    font-size: 0.62rem;
+    font-size: 0.8rem;
     color: var(--text-faint);
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -1434,7 +1434,7 @@ img {
 .fx-more {
     display: inline-block;
     margin-top: 0.45rem;
-    font-size: 0.75rem;
+    font-size: 0.8rem;
     color: var(--green);
     font-weight: 600;
 }
@@ -1465,7 +1465,7 @@ img {
     display: flex;
     align-items: center;
     gap: 0.4rem;
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     color: var(--text-faint);
 }
 .team-row {
@@ -1488,7 +1488,7 @@ img {
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.55rem;
+    font-size: 0.8rem;
     font-weight: 700;
     color: #fff;
 }
@@ -1527,7 +1527,7 @@ img {
     text-align: left;
     font-weight: 700;
     color: var(--text-faint);
-    font-size: 0.68rem;
+    font-size: 0.8rem;
     text-transform: uppercase;
     letter-spacing: 0.06em;
     white-space: nowrap;
@@ -1733,7 +1733,7 @@ img {
 .error-badge {
     display: inline-block;
     font-family: var(--font-mono);
-    font-size: 0.7rem;
+    font-size: 0.8rem;
     font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -1812,7 +1812,7 @@ img {
 }
 .ticker-label {
     flex-shrink: 0;
-    font-size: 0.7rem;
+    font-size: 0.8rem;
     font-weight: 700;
     letter-spacing: 0.03em;
     color: var(--red);
@@ -1999,7 +1999,7 @@ img {
 }
 .auth-box .helptext {
     display: block;
-    font-size: 0.75rem;
+    font-size: 0.8rem;
     color: var(--text-faint);
     margin-top: 0.3rem;
 }
@@ -2050,10 +2050,10 @@ img {
     box-shadow: 0 1px 2px rgba(0,0,0,0.03), 0 4px 10px rgba(15, 81, 50, 0.05);
 }
 .stat-value { font-family: var(--font-display); font-size: 1.55rem; font-weight: 700; color: var(--green); }
-.stat-label { font-size: 0.72rem; color: var(--text-faint); margin-top: 0.3rem; text-transform: uppercase; letter-spacing: 0.03em; }
+.stat-label { font-size: 0.8rem; color: var(--text-faint); margin-top: 0.3rem; text-transform: uppercase; letter-spacing: 0.03em; }
 .result-badge {
     display: inline-block;
-    font-size: 0.7rem;
+    font-size: 0.8rem;
     font-weight: 800;
     padding: 0.28rem 0.65rem;
     border-radius: 999px;
@@ -2079,10 +2079,10 @@ img {
 .leg-info { flex: 1; min-width: 200px; }
 .leg-fixture-name { font-weight: 600; margin-bottom: 0.5rem; }
 .leg-odds { text-align: right; flex-shrink: 0; }
-.leg-info .confidence-note { font-size: 0.75rem; color: var(--text-faint); margin-top: 0.2rem; }
+.leg-info .confidence-note { font-size: 0.8rem; color: var(--text-faint); margin-top: 0.2rem; }
 .extra-markets { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .market-chip {
-    font-size: 0.78rem;
+    font-size: 0.8rem;
     color: var(--text-muted);
     background: var(--bg-inset);
     border: 1px solid var(--border);
@@ -2102,7 +2102,7 @@ img {
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
 }
-.insight-label { font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin-bottom: 0.5rem; }
+.insight-label { font-size: 0.8rem; font-weight: 600; color: var(--text-muted); margin-bottom: 0.5rem; }
 .h2h-bar {
     display: flex;
     height: 0.5rem;
@@ -2126,7 +2126,7 @@ img {
 .dot-home { background: var(--green); }
 .dot-draw { background: var(--gold); }
 .dot-away { background: var(--blue); }
-.insight-subnote { font-size: 0.75rem; color: var(--text-faint); margin-top: 0.5rem; }
+.insight-subnote { font-size: 0.8rem; color: var(--text-faint); margin-top: 0.5rem; }
 .h2h-block, .weather-block { width: 100%; }
 .weather-line { font-size: 0.88rem; color: var(--text); }
 
@@ -2198,7 +2198,7 @@ img {
         border-radius: 10px;
         color: var(--text-faint);
         text-decoration: none;
-        font-size: 0.65rem;
+        font-size: 0.8rem;
         font-weight: 600;
     }
     .mobile-tab svg { width: 21px; height: 21px; }
@@ -2315,7 +2315,7 @@ img {
     transform: translateX(-50%);
     background: var(--gold);
     color: #fff;
-    font-size: 0.7rem;
+    font-size: 0.8rem;
     font-weight: 800;
     padding: 0.2rem 0.7rem;
     border-radius: 999px;
@@ -2372,7 +2372,7 @@ img {
     border-color: #bbf7d0;
 }
 .primary-pick-label {
-    font-size: 0.7rem;
+    font-size: 0.8rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -2420,7 +2420,7 @@ img {
     margin-bottom: 1.25rem;
 }
 .insight-label {
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -2441,7 +2441,7 @@ img {
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem;
-    font-size: 0.78rem;
+    font-size: 0.8rem;
     color: var(--text-muted);
 }
 .dot {
@@ -2463,7 +2463,7 @@ img {
     background: var(--bg-inset);
     border: 1px solid var(--border);
     border-radius: 999px;
-    font-size: 0.75rem;
+    font-size: 0.8rem;
     color: var(--text-muted);
     margin: 0.2rem 0.25rem 0.2rem 0;
 }
@@ -2595,7 +2595,7 @@ img {
     border-top: 1px solid var(--border);
 }
 .market-board-title {
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -2694,7 +2694,7 @@ img {
     }
     .day-tab {
         padding: 0.4rem 0.75rem;
-        font-size: 0.78rem;
+        font-size: 0.8rem;
     }
     /* League chips: scroll inside, never push page width */
     .league-chips-wrap {
@@ -2763,13 +2763,13 @@ img {
     }
     .promo-banner {
         padding: 0.55rem 0.85rem;
-        font-size: 0.75rem;
+        font-size: 0.8rem;
         flex-wrap: wrap;
     }
     /* Market board */
     .market-row-label {
         flex: 0 0 34%;
-        font-size: 0.78rem;
+        font-size: 0.8rem;
     }
     .detail-panel,
     .panel-body,
@@ -2797,7 +2797,7 @@ img {
         border-top: 1px dashed var(--border);
     }
     .fx-odds-label {
-        font-size: 0.7rem;
+        font-size: 0.8rem;
     }
     .fx-pick-block {
         width: 100%;
@@ -2852,7 +2852,7 @@ img {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.75rem;
+    font-size: 0.8rem;
     font-weight: 700;
 }
 .header-login {
@@ -2918,7 +2918,7 @@ img {
     flex-wrap: wrap;
     gap: 0.5rem 0.85rem;
     margin-top: 0.85rem;
-    font-size: 0.78rem;
+    font-size: 0.8rem;
     color: var(--text-muted);
 }
 .model-vs-market strong {
@@ -2932,7 +2932,7 @@ img {
     border-radius: 999px;
     background: rgba(22, 101, 52, 0.12);
     color: #166534;
-    font-size: 0.68rem;
+    font-size: 0.8rem;
     font-weight: 800;
     letter-spacing: 0.02em;
     text-transform: uppercase;
@@ -2948,7 +2948,7 @@ img {
     margin: 0 0 1.5rem;
 }
 .market-stats-title {
-    font-size: 0.75rem;
+    font-size: 0.8rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -2968,7 +2968,7 @@ img {
     text-align: center;
 }
 .market-stat-label {
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     color: var(--text-muted);
     margin-bottom: 0.25rem;
 }
@@ -2979,7 +2979,7 @@ img {
     color: var(--green);
 }
 .market-stat-n {
-    font-size: 0.7rem;
+    font-size: 0.8rem;
     color: var(--text-faint);
     margin-top: 0.15rem;
 }
@@ -2994,7 +2994,7 @@ img {
     border-radius: 999px;
     background: #0f5132;
     color: #fff;
-    font-size: 0.7rem;
+    font-size: 0.8rem;
     font-weight: 800;
     letter-spacing: 0.04em;
     vertical-align: middle;
@@ -3039,7 +3039,7 @@ img {
     flex: 1;
 }
 .acca-leg-time {
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     color: var(--text-faint);
     font-family: var(--font-mono);
 }
@@ -3060,7 +3060,7 @@ img {
     border-radius: 999px;
     background: #0f5132;
     color: #fff;
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     font-weight: 800;
     white-space: nowrap;
 }
@@ -3092,7 +3092,7 @@ img {
     color: var(--green);
 }
 .acca-combined-label {
-    font-size: 0.75rem;
+    font-size: 0.8rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -3100,7 +3100,7 @@ img {
     margin-top: 0.25rem;
 }
 .acca-combined-prob {
-    font-size: 0.78rem;
+    font-size: 0.8rem;
     color: var(--text-faint);
     margin-top: 0.35rem;
 }
@@ -3182,7 +3182,7 @@ img {
     top: 8px;
     right: 10px;
     z-index: 3;
-    font-size: 0.75rem;
+    font-size: 0.8rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -3227,7 +3227,7 @@ img {
 }
 
 .aff-legal {
-    font-size: 0.75rem;
+    font-size: 0.8rem;
     color: var(--text-faint);
     text-align: center;
     margin: 0.15rem 0 0;
@@ -3236,7 +3236,7 @@ img {
 .aff-footer {
     text-align: center;
     margin-bottom: 0.55rem;
-    font-size: 0.78rem;
+    font-size: 0.8rem;
 }
 .aff-footer a {
     color: var(--text-muted);
@@ -3300,7 +3300,7 @@ img {
     flex-shrink: 0;
 }
 .betslip-fold {
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -3331,7 +3331,7 @@ img {
     flex: 1;
 }
 .betslip-leg-time {
-    font-size: 0.7rem;
+    font-size: 0.8rem;
     color: var(--text-faint);
     font-family: var(--font-mono);
 }
@@ -3352,7 +3352,7 @@ img {
     border-radius: 999px;
     background: #0f5132;
     color: #fff;
-    font-size: 0.7rem;
+    font-size: 0.8rem;
     font-weight: 800;
     white-space: nowrap;
 }
@@ -3380,7 +3380,7 @@ img {
     margin-bottom: 0.25rem;
 }
 .betslip-odds-label {
-    font-size: 0.78rem;
+    font-size: 0.8rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -3397,7 +3397,7 @@ img {
     color: var(--green);
 }
 .betslip-prob {
-    font-size: 0.78rem;
+    font-size: 0.8rem;
     color: var(--text-faint);
     margin-bottom: 1rem;
 }
@@ -3465,7 +3465,7 @@ img {
     color: var(--gold);
 }
 .betslip-legal {
-    font-size: 0.68rem;
+    font-size: 0.8rem;
     color: var(--text-faint);
     text-align: center;
     margin: 0;
@@ -3486,7 +3486,7 @@ img {
     gap: 0.3rem;
     padding: 0.45rem 0.6rem;
     border-radius: 8px;
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     font-weight: 700;
     text-decoration: none;
     background: #0f5132;
@@ -3547,7 +3547,7 @@ img {
 .mb-summary strong { color: var(--text); }
 .mb-pill {
     display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px;
-    background: var(--bg-inset); font-size: 0.75rem; font-weight: 700;
+    background: var(--bg-inset); font-size: 0.8rem; font-weight: 700;
 }
 .mb-pill.won { background: var(--green-bg); color: var(--green); }
 .mb-pill.lost { background: var(--red-bg); color: var(--red); }
@@ -3558,26 +3558,26 @@ img {
 .betslip-fold .result-badge { margin-left: 0.5rem; }
 .mb-value {
     margin-left: 0.4rem; padding: 0.05rem 0.4rem; border-radius: 999px;
-    font-size: 0.65rem; font-weight: 800; letter-spacing: 0.04em;
+    font-size: 0.8rem; font-weight: 800; letter-spacing: 0.04em;
     background: var(--green-bg); color: var(--green);
 }
 
 /* ---------- Live multibet tracker ---------- */
 .mb-live {
     margin-right: 0.5rem; padding: 0.1rem 0.5rem; border-radius: 999px;
-    font-size: 0.7rem; font-weight: 800; letter-spacing: 0.03em;
+    font-size: 0.8rem; font-weight: 800; letter-spacing: 0.03em;
     background: var(--green-bg); color: var(--green);
 }
 .mb-live.is-failing { background: var(--red-bg); color: var(--red); }
 .mb-live-score {
-    margin-left: 0.5rem; font-size: 0.7rem; font-weight: 800; color: var(--text-muted);
+    margin-left: 0.5rem; font-size: 0.8rem; font-weight: 800; color: var(--text-muted);
 }
 .mb-live-score.is-winning, .mb-live-score.is-won { color: var(--green); }
 .mb-live-score.is-losing, .mb-live-score.is-lost { color: var(--red); }
 
 /* ---------- Live / settled state on tip cards ---------- */
 .fx-live {
-    margin-left: auto; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.03em;
+    margin-left: auto; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.03em;
     padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--bg-inset); color: var(--text-muted);
 }
 .fx-live.is-won, .fx-live.is-winning { background: var(--green-bg); color: var(--green); }
@@ -3607,7 +3607,7 @@ img {
 .calls-when strong { color: var(--text); font-size: .95rem; }
 .calls-teams { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 600; }
 .calls-vs { color: var(--text-muted); font-weight: 400; }
-.calls-league { font-size: .78rem; color: var(--text-faint); margin-top: 2px; }
+.calls-league { font-size: 0.8rem; color: var(--text-faint); margin-top: 2px; }
 .calls-pick { margin-top: 4px; color: var(--green); font-weight: 600; }
 .calls-more { color: var(--text-muted); font-weight: 400; }
 .calls-conf { font-weight: 700; font-size: .95rem; white-space: nowrap; }
