@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="{% static 'predictions/theme.css' %}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
     <link rel="stylesheet" href="{% static 'predictions/upgrade.css' %}">
     <script>
         /* Runs before first paint so the page never flashes the wrong
@@ -46,7 +46,7 @@
 <header class="site-header">
     <div class="header-top">
         <a href="{% url 'home' %}" class="logo" aria-label="Home">
-            <span class="logo-mark">MP</span>
+            {% include "predictions/_logo.html" %}
             <span class="logo-text">Match<span>Pro</span></span>
         </a>
 

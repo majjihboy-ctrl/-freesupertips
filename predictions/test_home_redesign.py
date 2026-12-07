@@ -42,6 +42,8 @@ class HelperTests(SimpleTestCase):
 
 class HomeRedesignTests(TestCase):
     def setUp(self):
+        from predictions.test_utils import freeze_clock
+        freeze_clock(self, hour=14)   # "70 minutes ago" must still be today, whatever time the suite runs
         cache.clear()
         self.now = timezone.now()
         self.lg = League.objects.create(name="Premier League", country="England", external_id="1")

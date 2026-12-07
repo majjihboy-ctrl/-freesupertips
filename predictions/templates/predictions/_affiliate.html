@@ -17,7 +17,7 @@
                     <img src="{% static 'predictions/mozzart-multibonus.png' %}"
                          alt="Mozzart Multibonus 1,000%"
                          width="800" height="443"
-                         loading="lazy"
+                         {% if variant == "mozzart-top" %}loading="eager" fetchpriority="high"{% else %}loading="lazy"{% endif %}
                          style="width:100%;height:auto;display:block;border-radius:8px;">
                 </picture>
             </a>

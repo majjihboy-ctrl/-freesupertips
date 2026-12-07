@@ -6,7 +6,7 @@
 :root,
 [data-theme="dark"],
 [data-theme="light"] {
-    --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+    --font-display: "Inter", system-ui, -apple-system, sans-serif;
     --radius: 12px;
     --radius-sm: 8px;
     --radius-pill: 999px;

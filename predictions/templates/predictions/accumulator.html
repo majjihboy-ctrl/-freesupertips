@@ -6,12 +6,12 @@
 {% block meta_desc %}Today's multibets built from probability, not odds: 2-leg Bankers, 3-4 leg Standard slips and 5-leg Long shots, with the fair price and the price worth playing at on every slip.{% endblock %}
 
 {% block content %}
-<div class="page-title">
+<h1 class="page-title">
     Daily Multibets
     {% if multibets %}
     <span class="acca-fold-badge">{{ multibets|length }} MULTIBET{{ multibets|length|pluralize }}</span>
     {% endif %}
-</div>
+</h1>
 <p class="acca-sub">{% if tier %}{{ tier.blurb }} · one pick per match · built from probability, not from an odds target{% else %}Retired tab (history only){% endif %}</p>
 {% if is_admin and is_today %}
 <form method="post" style="margin:.4rem 0 .8rem;">

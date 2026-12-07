@@ -18,8 +18,8 @@
     --border-bright: #34493f;
 
     --text: #ededE6;
-    --text-muted: #8791a1;
-    --text-faint: #5f6b63;
+    --text-muted: #a1abb7;
+    --text-faint: #88948c;
 
     --green: #6fa98a;
     --green-dim: #588f72;
@@ -28,8 +28,8 @@
     --gold-bg: rgba(217, 143, 43, 0.14);
     --blue: #6e93b8;
     --blue-bg: rgba(110, 147, 184, 0.14);
-    --red: #b5533f;
-    --red-bg: rgba(181, 83, 63, 0.14);
+    --red: #e3806d;
+    --red-bg: rgba(227, 128, 109, 0.14);
 
     --row-hover: #172420;
 
@@ -58,15 +58,15 @@
     --border-bright: #d4d0c4;
 
     --text: #1a2e24;
-    --text-muted: #5c6b62;
-    --text-faint: #8a948c;
+    --text-muted: #4b5a51;
+    --text-faint: #5f6c63;
 
     /* Deep forest green from the mockups */
     --green: #166534;
     --green-dim: #14532d;
     --green-bg: rgba(22, 101, 52, 0.08);
-    --gold: #b45309;
-    --gold-bg: rgba(180, 83, 9, 0.1);
+    --gold: #964308;
+    --gold-bg: rgba(150, 67, 8, 0.1);
     --blue: #1e40af;
     --blue-bg: rgba(30, 64, 175, 0.08);
     --red: #b91c1c;
@@ -141,7 +141,7 @@ body {
 
 .record-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; padding: 0.85rem 1rem; margin: 0 0 1rem; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 10px; }
 .record-stat { display: flex; align-items: baseline; gap: 0.5rem; }
-.record-stat strong { font-family: "Space Grotesk", system-ui, sans-serif; font-size: 1.5rem; color: var(--green); }
+.record-stat strong { font-family: var(--font-body); font-size: 1.5rem; color: var(--green); }
 .record-stat span { font-size: 0.82rem; color: var(--text-muted); }
 .record-links { margin-left: auto; font-size: 0.82rem; color: var(--text-muted); }
 
@@ -153,7 +153,7 @@ body {
 .pick-teams { font-weight: 700; line-height: 1.3; }
 .pick-teams span { color: var(--text-faint); font-weight: 500; }
 .pick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; }
-.pick-prob, .pick-odds { display: flex; flex-direction: column; font-family: "Space Grotesk", system-ui, sans-serif; font-weight: 700; font-size: 1.05rem; line-height: 1.1; }
+.pick-prob, .pick-odds { display: flex; flex-direction: column; font-family: var(--font-body); font-weight: 700; font-size: 1.05rem; line-height: 1.1; }
 .pick-prob small, .pick-odds small { font-family: inherit; font-weight: 500; font-size: 0.66rem; color: var(--text-faint); }
 .pick-card .fx-place-btn { text-align: center; }
 
@@ -195,9 +195,9 @@ body {
 .pod-badge { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 700; color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,0.3); }
 .pod-pick { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.6rem 0.75rem; background: var(--green-bg); border: 1px solid var(--green-dim); border-radius: 8px; text-align: center; }
 .pod-pick small { font-size: 0.66rem; color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.05em; }
-.pod-pick strong { font-family: "Space Grotesk", system-ui, sans-serif; font-size: 1.05rem; color: var(--green); }
+.pod-pick strong { font-family: var(--font-body); font-size: 1.05rem; color: var(--green); }
 .pod-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
-.pod-prob { display: flex; flex-direction: column; font-family: "Space Grotesk", system-ui, sans-serif; font-weight: 700; font-size: 1.1rem; line-height: 1.1; }
+.pod-prob { display: flex; flex-direction: column; font-family: var(--font-body); font-weight: 700; font-size: 1.1rem; line-height: 1.1; }
 .pod-prob small { font-family: inherit; font-weight: 500; font-size: 0.66rem; color: var(--text-faint); }
 .pod-btn { background: var(--green-dim); color: #fff; text-decoration: none; font-weight: 600; font-size: 0.85rem; padding: 0.5rem 0.9rem; border-radius: 8px; white-space: nowrap; }
 .pod-btn:hover, .pod-btn:focus-visible { filter: brightness(1.08); }
@@ -210,11 +210,11 @@ body {
 .mb-overview-head { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-faint); background: var(--bg-inset); }
 .mb-overview-row { color: inherit; text-decoration: none; border-top: 1px solid var(--border); }
 .mb-overview-row:hover, .mb-overview-row:focus-visible { background: var(--row-hover); }
-.mb-overview-row strong { font-family: "Space Grotesk", system-ui, sans-serif; color: var(--green); }
+.mb-overview-row strong { font-family: var(--font-body); color: var(--green); }
 .mb-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.4rem; padding: 0.8rem 1.15rem; border-bottom: 1px solid var(--border); }
 .mb-stat { display: flex; flex-direction: column; line-height: 1.15; }
 .mb-stat small { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-faint); }
-.mb-stat strong { font-family: "Space Grotesk", system-ui, sans-serif; font-size: 1.15rem; }
+.mb-stat strong { font-family: var(--font-body); font-size: 1.15rem; }
 .mb-stat:first-child strong { font-size: 1.5rem; color: var(--green); }
 .mb-risk { margin-left: auto; font-size: 0.72rem; font-weight: 700; padding: 0.2rem 0.6rem; border-radius: 999px; white-space: nowrap; }
 .mb-overview-row .mb-risk { margin-left: 0; justify-self: start; }
@@ -254,3 +254,24 @@ summary.league-heading:focus-visible { outline: 2px solid var(--green); outline-
 .betslip-chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .betslip-conf { white-space: nowrap; margin-left: auto; }
 @media (max-width: 480px) { .betslip-leg-pick { justify-content: flex-start; } .betslip-conf { margin-left: 0; } }
+
+
+/* ---- Phase 0: logo, numerals, utilities ---- */
+body { font-variant-numeric: tabular-nums; }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+.logo { display: inline-flex; align-items: center; gap: 0.55rem; text-decoration: none; min-height: 44px; }
+.logo-mark { flex-shrink: 0; width: 32px; height: 32px; display: block; }
+.logo-mark rect { fill: var(--logo-mark-bg, var(--green)); }
+.logo-mark path { stroke: var(--logo-mark-fg, #06210f); }
+.logo-text { font-family: var(--font-body); font-size: 1.15rem; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; color: var(--text); }
+.logo-text span { color: var(--gold); }
+[data-theme="light"] .site-header { --logo-mark-bg: #ffffff; --logo-mark-fg: #0f5132; }
+[data-theme="light"] .site-header .logo-text span { color: #bbf7d0; }
+
+/* ---- Phase 0: last contrast fixes (AA 4.5:1) ---- */
+[data-theme="light"] .btn-gold { background: #964308; color: #ffffff; border-color: #7a3606; }
+[data-theme="light"] .btn-gold:hover { background: #7a3606; }
+[data-theme="dark"] .day-tab.is-active { background: var(--green); color: #06210f; }
+[data-theme="dark"] .pod-btn { background: var(--green); color: #06210f; }
+.pod-pick small { color: var(--text-muted); }

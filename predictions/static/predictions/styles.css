@@ -3,7 +3,6 @@
     Enhanced visual styling with team logos, match banners, and prediction
     badges. All imagery properly styled and optimized for responsive layouts.
     ========================================================================== */
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600;700&display=swap');
 
 :root {
     /* Surfaces -- ink navy with a faint pitch-green tint, not neutral slate */
@@ -16,8 +15,8 @@
 
     /* Text */
     --text: #ededE6;
-    --text-muted: #8791a1;
-    --text-faint: #5f6b63;
+    --text-muted: #a1abb7;
+    --text-faint: #88948c;
 
     /* Brand -- green marks free tips, gold marks VIP; both muted, no neon */
     --green: #6fa98a;
@@ -27,7 +26,7 @@
     --gold-bg: rgba(217, 143, 43, 0.14);
     --blue: #6e93b8;
     --blue-bg: rgba(110, 147, 184, 0.14);
-    --red: #b5533f;
+    --red: #e3806d;
     --red-bg: rgba(181, 83, 63, 0.14);
 
     --row-hover: #172420;
@@ -47,9 +46,9 @@
 
     --ring: 0 0 0 3px rgba(111, 169, 138, 0.28);
 
-    --font-display: "Fraunces", serif;
+    --font-display: "Inter", system-ui, -apple-system, sans-serif;
     --font-body: "Inter", system-ui, -apple-system, sans-serif;
-    --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+    --font-mono: "Inter", system-ui, -apple-system, sans-serif;  /* numbers use tabular figures, set on body in theme.css */
 
     /* Legacy aliases so older component rules below keep working */
     --amber: var(--gold);
@@ -449,10 +448,6 @@ img {
     -webkit-text-fill-color: #ffffff;
     background: none;
 }
-[data-theme="light"] .site-header .logo::before {
-    background: #ffffff;
-    color: #0f5132;
-}
 [data-theme="light"] .site-header .header-nav a:hover,
 [data-theme="light"] .site-header .header-nav a.active {
     color: #bbf7d0 !important;
@@ -490,46 +485,9 @@ img {
     gap: 0.55rem;
     letter-spacing: -0.01em;
 }
-.logo::before {
-    content: "MD";
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    background: var(--green);
-    color: #06210f;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.72rem;
-    font-weight: 800;
-    letter-spacing: 0;
-    /* animation removed */
-}
-.logo span {
-    background: linear-gradient(90deg, var(--green) 0%, var(--gold) 25%, var(--green) 50%, var(--gold) 75%, var(--green) 100%);
-    background-size: 220% auto;
-    background-clip: text;
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    color: var(--green); /* fallback for browsers without background-clip: text support */
-    /* animation removed */
-}
 .logo:hover {
     color: var(--text);
 }
-@keyframes logo-shimmer {
-    to { background-position: -220% center; }
-}
-@keyframes logo-badge-pulse {
-    0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 var(--green-bg); }
-    50% { transform: scale(1.08); box-shadow: 0 0 0 4px var(--green-bg); }
-}
-@media (prefers-reduced-motion: reduce) {
-    .logo::before, .logo span {
-        animation: none;
-    }
-}
-
 .header-nav {
     display: none;
     align-items: center;
@@ -2857,20 +2815,6 @@ img {
     color: var(--text);
     min-width: 0;
 }
-.logo-mark {
-    flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-    background: #ffffff;
-    color: #0f5132;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.7rem;
-    font-weight: 800;
-    letter-spacing: 0;
-}
 .logo-text {
     font-family: var(--font-display);
     font-size: 1.1rem;
@@ -2937,17 +2881,9 @@ img {
     -webkit-text-fill-color: #ffffff;
     opacity: 1;
 }
-[data-theme="light"] .site-header .logo-mark {
-    background: #ffffff;
-    color: #0f5132;
-}
 [data-theme="light"] .header-login {
     color: #fff;
     border-color: rgba(255,255,255,0.4);
-}
-[data-theme="dark"] .logo-mark {
-    background: var(--green);
-    color: #06210f;
 }
 [data-theme="dark"] .header-avatar {
     background: var(--green-bg);
@@ -3246,13 +3182,13 @@ img {
     top: 8px;
     right: 10px;
     z-index: 3;
-    font-size: 0.6rem;
+    font-size: 0.75rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: var(--text-faint, #8a9a90);
-    background: rgba(0, 0, 0, 0.35);
-    border: 1px solid var(--border, rgba(255,255,255,0.08));
+    color: #ffffff;
+    background: rgba(8, 14, 11, 0.82);
+    border: 1px solid rgba(255,255,255,0.35);
     border-radius: 999px;
     padding: 0.12rem 0.45rem;
     pointer-events: none;
@@ -3277,7 +3213,7 @@ img {
 
 /* Placement variants */
 .aff-frame--banner {
-    max-width: 1100px;
+    max-width: 420px;
     margin: 1rem auto 0;
 }
 .aff-frame--mid {
@@ -3291,7 +3227,7 @@ img {
 }
 
 .aff-legal {
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     color: var(--text-faint);
     text-align: center;
     margin: 0.15rem 0 0;
