@@ -1,0 +1,37 @@
+/* Phone fixes. Loaded last so it overrides the earlier stylesheets. */
+@media (max-width: 768px) {
+  /* 44px tap targets */
+  .mp-header .mp-brand, .mp-header .mp-login, .mp-header .mp-vip-cta {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px;
+  }
+  .mp-how-link, .mp-text-link, .mp-analysis-link { display: inline-flex; align-items: center; min-height: 44px; }
+
+  /* Proof strip wraps instead of shrinking */
+  .mp-proof-strip { flex-wrap: wrap; row-gap: 0; font-size: 12px; }
+  .mp-proof-strip * { font-size: 12px !important; }
+
+  /* Filters: each group gets its own swipeable line */
+  .mp-filter-shell .mp-filter-row { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; }
+  .mp-filter-shell .mp-chip-scroll,
+  .mp-filter-shell .mp-threshold,
+  .mp-filter-shell .mp-league-chips {
+    display: flex; flex-wrap: nowrap; gap: 8px; width: 100%; max-width: 100%; min-width: 0; margin: 0;
+    overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .mp-filter-shell .mp-filter-chip {
+    flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; padding: 0 14px; font-size: 13px; white-space: nowrap;
+  }
+  .mp-filter-shell .mp-filter-label { flex: 0 0 auto; align-self: center; font-size: 12px; }
+  .mp-filter-shell .mp-filter-row > .mp-filter-label { align-self: flex-start; }
+  /* The league menu would be clipped inside a scroller, so wrap that group when it is open */
+  .mp-filter-shell .mp-league-chips:has(details[open]) { flex-wrap: wrap; overflow: visible; }
+  .mp-more-leagues summary { display: flex; align-items: center; min-height: 44px; white-space: nowrap; font-size: 13px; }
+
+  /* 16px stops iOS zooming in on focus */
+  input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; }
+
+  /* Auth pages */
+  main form ul { padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
+  main form + p a, main form ~ p a { display: inline-flex; align-items: center; min-height: 44px; }
+}
