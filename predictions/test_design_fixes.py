@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from predictions.models import League, Match, Prediction, Team
@@ -143,3 +144,28 @@ class HomeDesignTests(TestCase):
         html = self._html()
         row = html[html.index("Al-Fayha") - 400:html.index("Al-Fayha") + 600]
         self.assertNotRegex(row, r">ALF</span>[\s\S]*>ALF</span>")
+
+
+class HonestyAndChromeTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+
+    def test_empty_record_shows_no_invented_win_rate(self):
+        html = self.client.get(reverse("home")).content.decode()
+        self.assertIn("No graded picks yet", html)
+        self.assertNotIn("77% Win Rate", html)
+        self.assertNotIn("366/477", html)
+
+    def test_no_demo_checkout_in_page(self):
+        html = self.client.get(reverse("home")).content.decode()
+        self.assertNotIn("vip-modal", html)
+        self.assertNotIn("STK", html)
+        self.assertIn(reverse("upgrade"), html)
+
+    def test_signed_in_header_says_profile(self):
+        from django.contrib.auth import get_user_model
+        u = get_user_model().objects.create_user("t", "t@example.com", "pw-12345-x")
+        self.client.force_login(u)
+        html = self.client.get(reverse("home")).content.decode()
+        self.assertIn('href="%s">Profile</a>' % reverse("profile"), html)
