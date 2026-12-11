@@ -11,7 +11,7 @@ are priced from the model probability instead of the market).
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import timedelta, timezone as dt_timezone
 
 from django.db.models import Q
 from django.utils import timezone
@@ -73,6 +73,7 @@ def extract_consensus_odds(odds_payload):
 
 
 _OU_RE = re.compile(r"(Over|Under) (\d)\.(\d) Goals")
+_CORNERS_RE = re.compile(r"Corners (Over|Under) (\d+)\.5")
 
 
 def odds_key_for_leg(market_type, label):
@@ -88,7 +89,23 @@ def odds_key_for_leg(market_type, label):
         if m:
             key = f"{m.group(1).lower()}_{m.group(2)}{m.group(3)}_goals"
             return key if key in ODDS_KEYS else None
+    if market_type == "corners":
+        m = _CORNERS_RE.fullmatch(label or "")
+        if m:
+            return f"corners_{m.group(1).lower()}_{m.group(2)}5"
     return None
+
+
+def pick_odds_key(market_type, label, home, away):
+    """Odds key for any published pick, including the ones whose label carries
+    team names (double chance, draw no bet)."""
+    key = odds_key_for_leg(market_type, label)
+    if key or market_type not in ("double_chance", "draw_no_bet"):
+        return key
+    from .pick_engine import selection_class
+    cls = selection_class(market_type, label, home, away)
+    return {"dc:home_draw": "dc_1x", "dc:away_draw": "dc_x2", "dc:home_away": "dc_12",
+            "dnb:home": "dnb_home", "dnb:away": "dnb_away"}.get(cls)
 
 
 def market_odds_for_leg(match_odds, market_type, label):
@@ -103,32 +120,76 @@ def market_odds_for_leg(match_odds, market_type, label):
     return value if value > 1.0 else None
 
 
-def price_for_pick(match_odds, market_type, label, home, away):
-    """Decimal price for a published pick from a Match.market_odds blob.
-
-    Quoted selections (1X2, goals lines, BTTS) use the consensus price.
-    Double chance and draw no bet are not quoted by the feed, so they are
-    derived from the 1X2 prices:
-        double chance A or B = 1 / (1/A + 1/B)
-        draw no bet  X       = X * (1 - 1/Draw)
-    Corners and anything else return None (no market price)."""
-    direct = market_odds_for_leg(match_odds, market_type, label)
-    if direct:
-        return direct
-    if market_type not in ("double_chance", "draw_no_bet") or not match_odds:
+def _price(blob, key, part="odds"):
+    try:
+        value = float(((blob or {}).get(part) or {}).get(key))
+    except (TypeError, ValueError, AttributeError):
         return None
-    from .pick_engine import selection_class
-    cls = selection_class(market_type, label, home, away)
-    get = lambda key: market_odds_for_leg(match_odds, "match_result", key)
-    h, d, a = get("Home Win"), get("Draw"), get("Away Win")
-    pairs = {"dc:home_draw": (h, d), "dc:away_draw": (a, d), "dc:home_away": (h, a)}
-    if cls in pairs:
-        x, y = pairs[cls]
+    return value if value > 1.0 else None
+
+
+def price_for_pick(match_odds, market_type, label, home, away, part="odds"):
+    """Decimal price for a published pick from a Match.market_odds blob.
+    part="odds" is the latest pre-match price, part="close" the official
+    closing price (falls back to the latest pre-match price).
+
+    Double chance and draw no bet use Bzzoiro's own consensus quote when it
+    exists; otherwise they are derived from the 1X2 prices:
+        double chance A or B = 1 / (1/A + 1/B)
+        draw no bet  X       = X * (1 - 1/Draw)"""
+    if not match_odds:
+        return None
+    if part == "close":
+        return (price_for_pick(match_odds, market_type, label, home, away, "close_only")
+                or price_for_pick(match_odds, market_type, label, home, away, "odds"))
+    part = "close" if part == "close_only" else part
+    if part == "odds" and "odds" not in match_odds:  # legacy flat blob
+        match_odds = {"odds": match_odds}
+    key = pick_odds_key(market_type, label, home, away)
+    direct = _price(match_odds, key, part) if key else None
+    if direct or market_type not in ("double_chance", "draw_no_bet"):
+        return direct
+    get = lambda k: _price(match_odds, k, part)
+    h, d, a = get("home_win"), get("draw"), get("away_win")
+    pair = {"dc_1x": (h, d), "dc_x2": (a, d), "dc_12": (h, a)}.get(key)
+    if pair:
+        x, y = pair
         return round(1.0 / (1.0 / x + 1.0 / y), 2) if x and y else None
-    if cls in ("dnb:home", "dnb:away"):
-        x = h if cls == "dnb:home" else a
+    if key in ("dnb_home", "dnb_away"):
+        x = h if key == "dnb_home" else a
         return round(x * (1.0 - 1.0 / d), 2) if x and d else None
     return None
+
+
+# Groups of prices that together cover every outcome, for removing the
+# bookmaker margin ("de-vigging").
+_COMPLEMENTS = [
+    ("home_win", "draw", "away_win"),
+    ("over_15_goals", "under_15_goals"), ("over_25_goals", "under_25_goals"),
+    ("over_35_goals", "under_35_goals"), ("btts_yes", "btts_no"),
+    ("corners_over_85", "corners_under_85"), ("corners_over_95", "corners_under_95"),
+    ("corners_over_105", "corners_under_105"),
+]
+
+
+def fair_probability(match_odds, key):
+    """Market probability (0-100) for one odds key with the margin removed,
+    or None. Double chance / draw no bet come from the de-vigged 1X2."""
+    if not match_odds or not key:
+        return None
+    for group in _COMPLEMENTS:
+        if key in group:
+            prices = [_price(match_odds, k) for k in group]
+            if not all(prices):
+                return None
+            inv = [1.0 / p for p in prices]
+            return inv[group.index(key)] / sum(inv) * 100.0
+    one_x_two = [fair_probability(match_odds, k) for k in ("home_win", "draw", "away_win")]
+    if not all(one_x_two):
+        return None
+    h, d, a = one_x_two
+    return {"dc_1x": h + d, "dc_x2": a + d, "dc_12": h + a,
+            "dnb_home": h / (h + a) * 100.0, "dnb_away": a / (h + a) * 100.0}.get(key)
 
 
 def stamp_pick_prices(match_ids=None):
@@ -136,7 +197,7 @@ def stamp_pick_prices(match_ids=None):
     time one is available, and again whenever the pick itself changed.
     Returns how many predictions were stamped."""
     from decimal import Decimal
-    qs = (Prediction.objects
+    qs = (Prediction.all_objects
           .filter(source="bzzoiro", match__kickoff__gt=timezone.now())
           .exclude(match__market_odds__isnull=True)
           .select_related("match__home_team", "match__away_team"))
@@ -155,7 +216,7 @@ def stamp_pick_prices(match_ids=None):
         p.pick_price_label = p.prediction if price else ""
         stamped.append(p)
     if stamped:
-        Prediction.objects.bulk_update(stamped, ["pick_price", "pick_price_label"])
+        Prediction.all_objects.bulk_update(stamped, ["pick_price", "pick_price_label"])
     return sum(1 for p in stamped if p.pick_price is not None)
 
 
@@ -218,59 +279,186 @@ def sync_corners(session, budget_seconds=20, limit=60):
     return len(updated)
 
 
-def odds_queue(now=None, horizon_hours=48, min_age_minutes=50):
-    """Upcoming predicted matches whose odds should be (re)fetched, most
-    urgent first: never priced, then oldest price; ties by soonest kickoff.
-    Matches priced in the last `min_age_minutes` are left alone, so several
-    runs a day spread over the whole slate instead of re-fetching the same
-    games. There is no fixed cap: the time budget decides how many fit."""
-    from django.utils.dateparse import parse_datetime
+# --------------------------------------------------------------------------
+# Odds: market-wide sweeps of /odds/ (consensus rows on the free plan)
+# --------------------------------------------------------------------------
+
+SWEEP_MARKETS = ("1x2", "over_under_15", "over_under_25", "over_under_35", "btts",
+                 "double_chance", "draw_no_bet", "total_corners")
+SWEEP_KEY = "odds-sweep-since-v1"
+SWEEP_LOCK = "odds-sweep-lock"
+_OUTCOME_KEYS = {
+    "1x2": {"HOME": "home_win", "DRAW": "draw", "AWAY": "away_win"},
+    "btts": {"yes": "btts_yes", "no": "btts_no"},
+    "double_chance": {"1X": "dc_1x", "X2": "dc_x2", "12": "dc_12"},
+    "draw_no_bet": {"HOME": "dnb_home", "AWAY": "dnb_away"},
+}
+
+
+def row_key(row):
+    """One /odds/ row -> our odds key (e.g. "over_25_goals", "dc_1x",
+    "corners_over_95"), or None for lines we don't use."""
+    market, outcome = row.get("market"), row.get("outcome")
+    if market in _OUTCOME_KEYS:
+        return _OUTCOME_KEYS[market].get(outcome)
+    if market and market.startswith("over_under_") and outcome in ("over", "under"):
+        line = market.rsplit("_", 1)[-1]
+        key = f"{outcome}_{line}_goals"
+        return key if key in ODDS_KEYS else None
+    if market == "total_corners" and outcome in ("over", "under"):
+        try:
+            line = float(row.get("line"))
+        except (TypeError, ValueError):
+            return None
+        if line in (8.5, 9.5, 10.5):
+            return f"corners_{outcome}_{int(line)}5"
+    return None
+
+
+def _walk(session, market, since, deadline):
+    """All rows of one market changed since `since` (cursor pagination).
+    Returns (rows, finished)."""
+    params = {"market": market, "limit": 200, "cursor": ""}
+    if since:
+        params["updated_after"] = since
+    url, rows = f"{API_BASE}/odds/", []
+    while url:
+        if time.monotonic() > deadline:
+            return rows, False
+        try:
+            resp = session.get(url, params=params, timeout=REQUEST_TIMEOUT)
+        except Exception:
+            return rows, False
+        if resp.status_code != 200:
+            return rows, False
+        payload = resp.json()
+        rows.extend(payload.get("results") or [])
+        url, params = payload.get("next"), None
+    return rows, True
+
+
+def apply_odds_rows(rows, now=None):
+    """Merge /odds/ rows into Match.market_odds. Before kickoff the current,
+    opening, movement and bookmaker-count fields are kept; the official
+    closing price is kept whenever it is present. Returns updated match ids."""
     now = now or timezone.now()
-    matches = list(
-        Match.objects.filter(
-            status="scheduled", kickoff__gte=now, kickoff__lt=now + timedelta(hours=horizon_hours),
-            id__in=Prediction.objects.filter(source="bzzoiro").values("match_id"),
-        ).exclude(external_id__isnull=True).order_by("kickoff")
-    )
-    fresh_after = now - timedelta(minutes=min_age_minutes)
-    queue = []
-    for m in matches:
-        stamp = parse_datetime(str((m.market_odds or {}).get("fetched_at") or "")) if m.market_odds else None
-        if stamp and stamp > fresh_after:
-            continue
-        # Within 3 hours of kickoff the price is close to the closing line:
-        # those come right after the never-priced ones.
-        near = m.kickoff - now <= timedelta(hours=3)
-        queue.append(((0 if stamp is None else 1 if near else 2), stamp or now, m.kickoff, m))
-    queue.sort(key=lambda t: t[:3])
-    return [t[3] for t in queue]
+    by_event = {}
+    for row in rows:
+        key = row_key(row)
+        if key and row.get("event_id") is not None:
+            by_event.setdefault(str(row["event_id"]), []).append((key, row))
+    if not by_event:
+        return []
+    stamp = now.isoformat()
+    updated = []
+    for match in Match.objects.filter(external_id__in=list(by_event)):
+        blob = dict(match.market_odds or {})
+        if blob and "odds" not in blob:  # legacy flat blob
+            blob = {"odds": blob}
+        for part in ("odds", "open", "close", "move", "books"):
+            blob[part] = dict(blob.get(part) or {})
+        pre_match = match.kickoff > now
+        changed = False
+        for key, row in by_event[str(match.external_id)]:
+            if pre_match:
+                try:
+                    price = float(row.get("decimal_odds"))
+                except (TypeError, ValueError):
+                    price = None
+                if price and price > 1.0:
+                    blob["odds"][key] = price
+                    changed = True
+                if row.get("opening_decimal_odds"):
+                    blob["open"][key] = float(row["opening_decimal_odds"])
+                blob["move"][key] = row.get("movement") or ""
+                if row.get("bookmaker_count") is not None:
+                    blob["books"][key] = int(row["bookmaker_count"])
+            if row.get("closing_decimal_odds"):
+                blob["close"][key] = float(row["closing_decimal_odds"])
+                changed = True
+        if changed:
+            if pre_match:
+                blob["fetched_at"] = stamp
+            match.market_odds = blob
+            updated.append(match)
+    if updated:
+        Match.objects.bulk_update(updated, ["market_odds"])
+    return [m.id for m in updated]
 
 
-def sync_odds(session, budget_seconds=25, limit=None, horizon_hours=48):
-    """Refresh consensus odds for upcoming matches that have a prediction,
-    stalest first, until the time budget runs out. Returns how many matches
-    got prices."""
+def sweep_odds(session, budget_seconds=20, full=False):
+    """One sweep over every market we use: only lines changed since the last
+    complete sweep (or, the first time / with full=True, everything observed
+    in the last 48 hours). A handful of requests instead of one per match.
+    Returns (match ids updated, complete)."""
+    from django.core.cache import cache
+    if not cache.add(SWEEP_LOCK, 1, max(30, budget_seconds + 15)):
+        return [], False
+    try:
+        started = timezone.now().astimezone(dt_timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        since = None if full else cache.get(SWEEP_KEY)
+        # A full walk leaves corners out: five lines x two sides per match make
+        # it the biggest market by far. New and moving corner lines still
+        # arrive through the change-only sweeps.
+        markets = [m for m in SWEEP_MARKETS if since or m != "total_corners"]
+        deadline = time.monotonic() + budget_seconds
+        with ThreadPoolExecutor(max_workers=len(markets)) as pool:
+            results = list(pool.map(lambda mk: _walk(session, mk, since, deadline), markets))
+        rows = [r for chunk, _ok in results for r in chunk]
+        complete = all(ok for _chunk, ok in results)
+        ids = apply_odds_rows(rows)
+        # A full walk that ran out of time still moves the marker on, so the
+        # next runs ask for changes only instead of repeating the full walk;
+        # the daily full snapshot and the per-match back-fill cover the rest.
+        if complete or since is None:
+            cache.set(SWEEP_KEY, started, 3 * 86400)
+        return ids, complete
+    finally:
+        cache.delete(SWEEP_LOCK)
+
+
+def backfill_odds(session, budget_seconds=8, horizon_hours=6, limit=40):
+    """Per-match fallback for games close to kickoff that the sweeps have not
+    priced at all (e.g. a fixture added after the last full sweep)."""
     now = timezone.now()
-    matches = odds_queue(now, horizon_hours=horizon_hours)
-    if limit:
-        matches = matches[:limit]
+    matches = [
+        m for m in Match.objects.filter(
+            status="scheduled", kickoff__gt=now, kickoff__lt=now + timedelta(hours=horizon_hours),
+            id__in=Prediction.all_objects.filter(source="bzzoiro").values("match_id"),
+        ).exclude(external_id__isnull=True).order_by("kickoff")[:limit * 3]
+        if not ((m.market_odds or {}).get("odds"))
+    ][:limit]
     if not matches:
-        return 0
-
+        return []
     results = _run_parallel(
         lambda m: extract_consensus_odds(_get_json(session, f"{API_BASE}/events/{m.external_id}/odds/")),
         matches, budget_seconds,
     )
-    stamp = timezone.now().isoformat()
+    stamp = now.isoformat()
     updated = []
     for match, odds in results:
         if odds:
-            match.market_odds = {"odds": odds, "fetched_at": stamp}
+            blob = dict(match.market_odds or {})
+            blob["odds"] = dict(blob.get("odds") or {}, **odds)
+            blob["fetched_at"] = stamp
+            match.market_odds = blob
             updated.append(match)
     if updated:
         Match.objects.bulk_update(updated, ["market_odds"])
-        stamp_pick_prices([m.id for m in updated])
-    return len(updated)
+    return [m.id for m in updated]
+
+
+def sync_odds(session, budget_seconds=25, full=False):
+    """Sweep, back-fill near-kickoff gaps, re-stamp pick prices and re-check
+    which tips to hold back. Returns how many matches got new prices."""
+    from . import bzz_api, pick_holds
+    ids, _complete = sweep_odds(session, budget_seconds=max(5, budget_seconds - 8), full=full)
+    if bzz_api.allow("extra"):
+        ids += backfill_odds(session, budget_seconds=min(8, budget_seconds))
+    if ids:
+        stamp_pick_prices(ids)
+    pick_holds.evaluate_holds()
+    return len(set(ids))
 
 
 # --------------------------------------------------------------------------

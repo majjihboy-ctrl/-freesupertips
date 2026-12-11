@@ -3,7 +3,6 @@ import re
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
-import requests
 from django.core.management.base import BaseCommand
 from django.conf import settings
 from django.utils import timezone
@@ -218,12 +217,16 @@ class Command(BaseCommand):
         date_from = today
         date_to = today + timedelta(days=options["days"])
 
-        session = requests.Session()
-        session.headers.update({"Authorization": f"Token {api_key}"})
+        from predictions import bzz_api
+        session = bzz_api.session()
+        if not bzz_api.allow("core"):
+            self.stderr.write(self.style.ERROR(
+                "Bzzoiro daily request quota is used up; import skipped until it resets (midnight UTC)."))
+            return
 
         rows = list(self._paginated_get(
             session, f"{API_BASE}/predictions/",
-            {"date_from": date_from.isoformat(), "date_to": date_to.isoformat(), "limit": 100},
+            {"date_from": date_from.isoformat(), "date_to": date_to.isoformat(), "limit": 200},
         ))
 
         # ---- Pass 0: calls already made for matches played in the last N days ----
@@ -233,7 +236,7 @@ class Command(BaseCommand):
             history = self._paginated_get(
                 session, f"{API_BASE}/predictions/",
                 {"date_from": (today - timedelta(days=days_back)).isoformat(), "date_to": today.isoformat(),
-                 "upcoming": "false", "limit": 100},
+                 "upcoming": "false", "limit": 200},
                 quiet=True,
             )
             rows.extend(r for r in history if str((r.get("event") or {}).get("id")) not in seen_events)
@@ -308,7 +311,7 @@ class Command(BaseCommand):
         # ---- Pass 3: build predictions from the same rows ----
         match_ids = [m.id for m in match_by_event_id.values() if m.id]
         existing_predictions = {
-            p.match_id: p for p in Prediction.objects.filter(match_id__in=match_ids, source="bzzoiro")
+            p.match_id: p for p in Prediction.all_objects.filter(match_id__in=match_ids, source="bzzoiro")
         }
 
         # Odds-free selection: calibrated probability + information over the
@@ -372,9 +375,9 @@ class Command(BaseCommand):
         created_predictions = len(preds_to_create)
         updated_predictions = len(preds_to_update)
         if preds_to_create:
-            Prediction.objects.bulk_create(preds_to_create, ignore_conflicts=True)
+            Prediction.all_objects.bulk_create(preds_to_create, ignore_conflicts=True)
         if preds_to_update:
-            Prediction.objects.bulk_update(
+            Prediction.all_objects.bulk_update(
                 preds_to_update, ["tip_type", "prediction", "odds", "confidence", "markets", "market_type"]
             )
 
@@ -386,6 +389,12 @@ class Command(BaseCommand):
                               [p.match_id for p in preds_to_create if p.match_id])
         except Exception as exc:  # pricing must never break the import
             self.stdout.write(self.style.WARNING(f"Pick prices not stamped: {exc}"))
+        try:
+            from predictions.pick_holds import evaluate_holds
+            held, published = evaluate_holds()
+            self.stdout.write(f"Upcoming tips: {published} published, {held} held back.")
+        except Exception as exc:
+            self.stdout.write(self.style.WARNING(f"Tip holds not evaluated: {exc}"))
 
         # ---- Pass 4: refresh richer per-fixture detail + finished scores ----
         # (/predictions/'s embedded event object doesn't carry H2H, weather,
@@ -393,7 +402,7 @@ class Command(BaseCommand):
         score_date_from = today - timedelta(days=options["results_days_back"])
         events = list(self._paginated_get(
             session, f"{API_BASE}/events/",
-            {"date_from": score_date_from.isoformat(), "date_to": date_to.isoformat(), "limit": 100},
+            {"date_from": score_date_from.isoformat(), "date_to": date_to.isoformat(), "limit": 200},
         ))
         event_ids2 = [str(e["id"]) for e in events if e.get("id")]
         detail_matches = {m.external_id: m for m in Match.objects.filter(external_id__in=event_ids2)}

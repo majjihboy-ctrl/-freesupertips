@@ -61,3 +61,19 @@ document.addEventListener('click',function(event){var button=event.target.closes
   var timer = setInterval(poll, 60000);
   poll();
 })();
+
+/* Background upkeep: one quiet ping per browser every 10 minutes lets the
+   server refresh bookmaker prices and re-check held-back tips between its
+   scheduled runs (the server itself does real work at most every 30 min). */
+(function () {
+  var url = document.body && document.body.getAttribute('data-tick-url');
+  if (!url || !window.fetch) return;
+  try {
+    var last = +(sessionStorage.getItem('mp-tick') || 0);
+    if (Date.now() - last < 600000) return;
+    sessionStorage.setItem('mp-tick', String(Date.now()));
+  } catch (e) {}
+  setTimeout(function () {
+    fetch(url, { credentials: 'same-origin', keepalive: true }).catch(function () {});
+  }, 3000);
+})();

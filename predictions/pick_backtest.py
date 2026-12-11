@@ -37,77 +37,89 @@ def _score(picks):
     return {"n": n, "hit": hits / n * 100, "mean_p": sum(p for p, _ in graded) / n, "brier": brier}
 
 
-def roi_report(days=60):
-    """Profit of the PUBLISHED picks, 1 unit each, at the closing price (the
-    last consensus odds synced before kickoff) and at the price when the pick
-    was set. Also the closing-line value: how often, and by how much, the pick
-    price beat the closing price -- the standard test of whether a tipster
-    finds value or just backs favourites. Returns a list of text lines."""
-    from collections import defaultdict
+def _roi_rows(qs):
+    """[(prediction, closing price or None, hit or None)] for gradable picks."""
     from .market_data import price_for_pick
-    since = timezone.now() - timedelta(days=days)
-    qs = (Prediction.objects
-          .filter(source="bzzoiro", match__status="finished", match__kickoff__gte=since,
-                  match__home_score__isnull=False, match__away_score__isnull=False)
-          .select_related("match__home_team", "match__away_team", "match__league"))
-    out = [f"PROFIT CHECK - published picks, last {days} days, 1 unit per pick"]
-    groups = defaultdict(lambda: {"n": 0, "priced": 0, "hits": 0, "stake": 0, "profit": 0.0, "odds": 0.0})
-    pick_rows, clv = 0, []
-    graded = 0
+    out = []
     for p in qs:
         m = p.match
         home, away = m.home_team.name, m.away_team.name
         cls = pe.selection_class(p.market_type, p.prediction, home, away)
-        hit = pe.grade_class(cls, m.home_score, m.away_score)
         if cls is None:
             continue
-        graded += 1
-        close = price_for_pick(m.market_odds, p.market_type, p.prediction, home, away)
-        for key in ("ALL", f"market {p.market_type}",
-                    f"chance {min(int(p.confidence or 0) // 10 * 10, 90)}s"):
-            g = groups[key]
-            g["n"] += 1
-            if close is None:
-                continue
-            g["priced"] += 1
-            if hit is None:  # draw-no-bet push: stake returned
-                continue
-            g["stake"] += 1
-            g["odds"] += close
-            g["hits"] += 1 if hit else 0
-            g["profit"] += (close - 1.0) if hit else -1.0
-        if p.pick_price and close and p.pick_price_label == p.prediction:
-            pick_rows += 1
-            clv.append(float(p.pick_price) / close - 1.0)
-    if not graded:
+        close = price_for_pick(m.market_odds, p.market_type, p.prediction, home, away, part="close")
+        out.append((p, close, pe.grade_class(cls, m.home_score, m.away_score)))
+    return out
+
+
+def _roi_line(name, rows):
+    priced = [(c, h) for _p, c, h in rows if c is not None]
+    staked = [(c, h) for c, h in priced if h is not None]  # draw-no-bet push: stake back
+    if not staked:
+        return f"  {name:22s} picks {len(rows):4d}  priced {len(priced):4d} -- no market prices"
+    profit = sum((c - 1.0) if h else -1.0 for c, h in staked)
+    hits = sum(1 for _c, h in staked if h)
+    return (f"  {name:22s} picks {len(rows):4d}  priced {len(priced):4d}  hit {hits/len(staked)*100:5.1f}%  "
+            f"avg odds {sum(c for c, _h in staked)/len(staked):.2f}  profit {profit:+7.1f}u  "
+            f"ROI {profit/len(staked)*100:+6.1f}%")
+
+
+def roi_report(days=60):
+    """Profit of the PUBLISHED picks, 1 unit each, at the official closing
+    price (Bzzoiro's closing_decimal_odds; the last synced pre-match price
+    when there is none), plus closing-line value, plus how the tips that were
+    held back (pick_holds.py) would have done. Returns text lines."""
+    from collections import defaultdict
+    since = timezone.now() - timedelta(days=days)
+    base = (Prediction.all_objects
+            .filter(source="bzzoiro", match__status="finished", match__kickoff__gte=since,
+                    match__home_score__isnull=False, match__away_score__isnull=False)
+            .select_related("match__home_team", "match__away_team", "match__league"))
+    published = _roi_rows(base.filter(withheld=False))
+    held = _roi_rows(base.filter(withheld=True))
+    out = [f"PROFIT CHECK - published picks, last {days} days, 1 unit per pick"]
+    if not published and not held:
         out.append("No finished, gradable picks in this window yet.")
         return out
-    out.append("(closing price = last odds synced before kickoff; double chance and draw no bet "
-               "are derived from 1X2 prices; corners have no price and are left out)")
+    out.append("(closing price = Bzzoiro's official closing odds; double chance, draw no bet and "
+               "corners use their own quotes, derived from 1X2 only when missing)")
+    groups = defaultdict(list)
+    for row in published:
+        p = row[0]
+        groups["ALL"].append(row)
+        groups[f"market {p.market_type}"].append(row)
+        groups[f"chance {min(int(p.confidence or 0) // 10 * 10, 90)}s"].append(row)
     for key in sorted(groups, key=lambda k: (k != "ALL", k)):
-        g = groups[key]
-        if not g["stake"]:
-            out.append(f"  {key:22s} picks {g['n']:4d}  priced 0 -- no market prices")
-            continue
-        roi = g["profit"] / g["stake"] * 100
-        out.append(f"  {key:22s} picks {g['n']:4d}  priced {g['priced']:4d}  hit {g['hits']/g['stake']*100:5.1f}%  "
-                   f"avg odds {g['odds']/g['stake']:.2f}  profit {g['profit']:+7.1f}u  ROI {roi:+6.1f}%")
+        out.append(_roi_line(key, groups[key]))
+    clv = [float(p.pick_price) / c - 1.0 for p, c, _h in published
+           if p.pick_price and c and p.pick_price_label == p.prediction]
     if clv:
         beat = sum(1 for c in clv if c > 0)
         out.append(f"  closing-line value: {len(clv)} picks with both prices, pick price beat the close "
                    f"{beat/len(clv)*100:.0f}% of the time, average {sum(clv)/len(clv)*100:+.1f}%")
     else:
-        out.append("  closing-line value: not enough picks with a price at pick time yet "
-                   "(recorded from this release on)")
-    out.append("  Read it this way: a high hit rate with a negative ROI means the picks are "
-               "favourites priced too short to profit from.")
+        out.append("  closing-line value: not enough picks with a price at pick time yet")
+    out.append("")
+    out.append(f"HELD BACK - tips not published (thin market, drifting price, model/market "
+               f"disagreement, low chance): {len(held)}")
+    if held:
+        out.append(_roi_line("held, all", held))
+        by_reason = defaultdict(list)
+        for row in held:
+            for r in (row[0].withheld_reason or "?").split(","):
+                by_reason[r].append(row)
+        for r in sorted(by_reason):
+            out.append(_roi_line(f"held: {r}", by_reason[r]))
+        out.append("  If the held tips hit as often as the published ones, the holds are costing "
+                   "tips for nothing: set TIP_HOLDS=False.")
+    out.append("  A high hit rate with a negative ROI means favourites priced too short to profit from.")
     return out
 
 
 def run_report(days=pe.LOOKBACK_DAYS, split=0.7):
     """Returns the report as a list of text lines."""
     since = timezone.now() - timedelta(days=days)
-    qs = (Prediction.objects
+    qs = (Prediction.all_objects
           .filter(source="bzzoiro", match__status="finished", match__kickoff__gte=since,
                   match__home_score__isnull=False, match__away_score__isnull=False)
           .exclude(markets={})

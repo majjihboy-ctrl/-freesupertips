@@ -168,6 +168,17 @@ class Match(models.Model):
         return reverse("match_page", args=[self.pk, self.slug])
 
 
+class PublishedPredictionManager(models.Manager):
+    """Default manager: hides tips held back before kickoff (thin market,
+    price drifting against the pick, model/market disagreement, too low a
+    chance -- see pick_holds.py). Every page, the Results page and the hit
+    rate read through it, so a held tip is neither shown nor counted.
+    Prediction.all_objects sees everything (importer, calibration, reports)."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(withheld=False)
+
+
 class Prediction(models.Model):
     """A single client-facing tip: one match, one predicted market, one
     price. Replaces the old Tip/TipLeg pair — no stake, no result tracking,
@@ -203,13 +214,42 @@ class Prediction(models.Model):
     # tells whether the tips beat the market -- see pick_backtest.roi_report.
     pick_price = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
     pick_price_label = models.CharField(max_length=100, blank=True, default="")
+    # Held back before kickoff (pick_holds.evaluate_holds); never changed after.
+    withheld = models.BooleanField(default=False, db_index=True)
+    withheld_reason = models.CharField(max_length=60, blank=True, default="")
+    # Already added to the permanent CalibrationCell totals.
+    calibrated = models.BooleanField(default=False, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = PublishedPredictionManager()
+    all_objects = models.Manager()
 
     class Meta:
         ordering = ["-created_at"]
 
     def __str__(self):
         return f"{self.match} — {self.prediction} @ {self.odds}"
+
+class CalibrationCell(models.Model):
+    """Permanent running totals the pick engine calibrates from: for one kind
+    of selection (e.g. "ou:over_1.5"), one 10-point probability band and one
+    league (blank = all leagues), how many times the model said it and how
+    many times it landed. Finished matches are folded in once and the totals
+    outlive the matches themselves, so history keeps growing at almost no
+    storage cost (pick_engine.fold_finished)."""
+
+    cls = models.CharField(max_length=20)
+    league_key = models.CharField(max_length=20, blank=True, default="")
+    bin = models.PositiveSmallIntegerField()
+    n = models.PositiveIntegerField(default=0)
+    hits = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["cls", "league_key", "bin"], name="calib_cell_unique")]
+
+    def __str__(self):
+        return f"{self.cls} {self.league_key or 'all'} {self.bin * 10}s: {self.hits}/{self.n}"
+
 
 class Multibet(models.Model):
     """One multibet shown on the Multibets page, saved so it can be graded

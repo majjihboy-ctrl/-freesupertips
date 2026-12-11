@@ -135,8 +135,13 @@ class MatchAdmin(admin.ModelAdmin):
 
 @admin.register(Prediction)
 class PredictionAdmin(admin.ModelAdmin):
-    list_display = ["match", "tip_type", "prediction", "odds", "confidence", "source", "created_at"]
-    list_filter = ["tip_type", "source", "created_at"]
+    list_display = ["match", "tip_type", "prediction", "odds", "confidence", "source",
+                    "withheld", "withheld_reason", "created_at"]
+    list_filter = ["tip_type", "source", "withheld", "created_at"]
+
+    def get_queryset(self, request):
+        # Show held-back tips too (the default manager hides them).
+        return Prediction.all_objects.get_queryset()
     search_fields = ["prediction", "match__home_team__name", "match__away_team__name"]
     list_editable = ["tip_type", "prediction", "odds"]
     date_hierarchy = "created_at"

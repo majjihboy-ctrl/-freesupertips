@@ -99,25 +99,6 @@ class _Fixtures(TestCase):
                                          markets=kw.pop("markets", {}), **kw)
 
 
-class OddsQueueTests(_Fixtures):
-    def test_unpriced_then_near_kickoff_then_stale_and_fresh_skipped(self):
-        now = timezone.now()
-        stamp = lambda mins: {"odds": {}, "fetched_at": (now - timedelta(minutes=mins)).isoformat()}
-        far_stale = self.match(30, market_odds=stamp(600))
-        near_stale = self.match(2, market_odds=stamp(120))
-        fresh = self.match(1, market_odds=stamp(10))
-        unpriced = self.match(40)
-        for m in (far_stale, near_stale, fresh, unpriced):
-            self.pick(m)
-        queue = md.odds_queue(now)
-        self.assertEqual(queue, [unpriced, near_stale, far_stale])
-
-    def test_no_fixed_cap(self):
-        for i in range(150):
-            self.pick(self.match(1 + i * 0.2))
-        self.assertEqual(len(md.odds_queue()), 150)
-
-
 class PickPriceTests(_Fixtures):
     def test_stamped_and_restamped_when_pick_changes(self):
         m = self.match(5, market_odds=ODDS)
@@ -177,7 +158,7 @@ class CronRefreshTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         (imp, imp_kw), (sync, sync_kw) = [(c.args[0], c.kwargs) for c in call.call_args_list]
         self.assertEqual(imp, "import_bzzoiro")
-        self.assertEqual((imp_kw["days"], imp_kw["days_back"], imp_kw["results_days_back"]), (1, 0, 1))
+        self.assertEqual((imp_kw["days"], imp_kw["days_back"], imp_kw["results_days_back"]), (3, 0, 1))
         self.assertEqual(sync, "sync_market_data")
         self.assertTrue(sync_kw["skip_corners"])
         self.assertGreaterEqual(sync_kw["odds_budget"], 40)

@@ -17,6 +17,7 @@ from predictions.views import (
     api_multibets,
     api_live_scores,
     api_live_tips,
+    api_tick,
 )
 
 sitemaps = {
@@ -56,6 +57,7 @@ urlpatterns = [
     path("api/tips/<str:day>.json", api_tips, name="api_tips"),
     path("api/live-scores.json", api_live_scores, name="api_live_scores"),
     path("api/live-tips.json", api_live_tips, name="api_live_tips"),
+    path("api/tick/", api_tick, name="api_tick"),
     path("api/multibets/<str:tab>.json", api_multibets, name="api_multibets"),
     path("api/multibets/<str:tab>/<str:day>.json", api_multibets, name="api_multibets_day"),
     path("", include("predictions.urls")),

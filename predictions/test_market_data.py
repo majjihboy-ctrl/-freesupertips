@@ -39,7 +39,7 @@ class ParsingTests(SimpleTestCase):
         self.assertEqual(k("btts", "BTTS: No"), "btts_no")
         self.assertEqual(k("over_under", "Over 2.5 Goals"), "over_25_goals")
         self.assertEqual(k("over_under", "Under 1.5 Goals"), "under_15_goals")
-        self.assertIsNone(k("corners", "Corners Over 9.5"))
+        self.assertEqual(k("corners", "Corners Over 9.5"), "corners_over_95")  # quoted since the /odds/ sweeps
         self.assertIsNone(k("draw_no_bet", "Draw No Bet: X"))
 
     def test_market_odds_for_leg(self):

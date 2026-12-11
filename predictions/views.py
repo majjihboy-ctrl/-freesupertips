@@ -181,7 +181,9 @@ def cron_cleanup_matches(request):
     call_command("cleanup_old_matches", stdout=out)
     # Piggy-backs on this daily run (10 minutes after the import) so market
     # data -- corner counts + bookmaker odds -- needs no third cron job.
-    call_command("sync_market_data", stdout=out)
+    # Once a day: a full odds snapshot (every line seen in 48h) so lines that
+    # never moved are known too; the intraday runs only fetch changes.
+    call_command("sync_market_data", full=True, corners_budget=10, odds_budget=35, stdout=out)
     return HttpResponse(out.getvalue(), content_type="text/plain")
 
 
@@ -205,7 +207,7 @@ def cron_sync_market_data(request):
 def cron_refresh(request):
     """Intraday refresh, run several times a day by Vercel Cron (vercel.json).
 
-    1. Re-imports today's and tomorrow's predictions, so a pick follows the
+    1. Re-imports the next 3 days' predictions, so a pick follows the
        model's latest numbers (team news, lineups) right up to kickoff --
        picks already kicked off are never touched -- and picks up scores of
        games that just finished.
@@ -222,7 +224,8 @@ def cron_refresh(request):
 
     started = time.monotonic()
     out, err = StringIO(), StringIO()
-    call_command("import_bzzoiro", days=1, days_back=0, results_days_back=1, stdout=out, stderr=err)
+    # Bzzoiro recalculates forecasts every ~2 hours for the next 3 days.
+    call_command("import_bzzoiro", days=3, days_back=0, results_days_back=1, stdout=out, stderr=err)
     # 60 s function limit: leave ~15 s for in-flight requests and the snapshot.
     budget = int(45 - (time.monotonic() - started))
     if budget >= 5:
@@ -1316,8 +1319,8 @@ def api_live_scores(request):
     if live is None:
         if not api_key:
             return reply("no_key", api_key_set=False)
-        session = requests.Session()
-        session.headers.update({"Authorization": f"Token {api_key}"})
+        from . import bzz_api
+        session = bzz_api.session()
         live = market_data.fetch_live_events(session, stats=stats, raw_sample=sample)
         if live is None:
             return reply("api_down", api_key_set=True)
@@ -1350,6 +1353,15 @@ def api_live_scores(request):
         feed_stats=stats, raw_first_item=sample[0] if sample else None,
         tracked_external_ids=sorted({str(l.match.external_id) for l in legs})[:20],
     )
+
+
+@never_cache
+def api_tick(request):
+    """Fire-and-forget ping from every page (matchpro.js, at most once per
+    10 minutes per browser). Runs the between-cron odds sweep + tip-hold
+    check when one is due; costs one cache lookup otherwise."""
+    live_service.maintenance_if_due()
+    return HttpResponse(status=204)
 
 
 def api_live_tips(request):

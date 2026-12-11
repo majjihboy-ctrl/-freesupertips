@@ -31,7 +31,7 @@ SHRINK_K = 20          # pseudo-observations pulling a sparse bin toward the sta
 LEAGUE_SHRINK_K = 30   # pseudo-observations pulling a league's bin toward the all-league value
 MIN_CLASS_N = 40       # below this a class has no trustworthy everyday rate
 MIN_PROB = 60.0        # calibrated floor for a pick
-CACHE_KEY = "pick_engine_stats_v2"
+CACHE_KEY = "pick_engine_stats_v3"
 CACHE_SECONDS = 6 * 3600
 LOOKBACK_DAYS = 240
 
@@ -233,22 +233,79 @@ def choose_pick(markets, home, away, stats=None, min_prob=MIN_PROB, league=None,
     return best[1] if best else None
 
 
+FOLD_LOCK = "calibration-fold-lock"
+
+
+def fold_finished(limit=5000):
+    """Add finished, not-yet-counted matches to the permanent CalibrationCell
+    totals (all-league and per-league rows), then mark them counted. Returns
+    how many predictions were folded."""
+    from django.db import transaction
+    from .models import CalibrationCell, Prediction
+    if not cache.add(FOLD_LOCK, 1, 120):
+        return 0
+    try:
+        settled = timezone.now() - timedelta(hours=3)
+        preds = list(Prediction.all_objects
+                     .filter(source="bzzoiro", calibrated=False, match__status="finished",
+                             match__kickoff__lt=settled,
+                             match__home_score__isnull=False, match__away_score__isnull=False)
+                     .select_related("match__home_team", "match__away_team")[:limit])
+        if not preds:
+            return 0
+        stats = build_stats((p.markets or {}, p.match.home_team.name, p.match.away_team.name,
+                             p.match.home_score, p.match.away_score, p.match.league_id) for p in preds)
+        adds = {}
+        for cls, s in stats.items():
+            for b, (n, h) in s["bins"].items():
+                adds[(cls, "", int(b))] = (n, h)
+            for lg, bins in s["lg"].items():
+                for b, (n, h) in bins.items():
+                    adds[(cls, str(lg), int(b))] = (n, h)
+        with transaction.atomic():
+            existing = {(c.cls, c.league_key, c.bin): c for c in CalibrationCell.objects.select_for_update()
+                        .filter(cls__in={k[0] for k in adds})}
+            new, upd = [], []
+            for key, (n, h) in adds.items():
+                cell = existing.get(key)
+                if cell:
+                    cell.n += n
+                    cell.hits += h
+                    upd.append(cell)
+                else:
+                    new.append(CalibrationCell(cls=key[0], league_key=key[1], bin=key[2], n=n, hits=h))
+            CalibrationCell.objects.bulk_create(new)
+            CalibrationCell.objects.bulk_update(upd, ["n", "hits"])
+            Prediction.all_objects.filter(id__in=[p.id for p in preds]).update(calibrated=True)
+        cache.delete(CACHE_KEY)
+        return len(preds)
+    finally:
+        cache.delete(FOLD_LOCK)
+
+
+def stats_from_cells():
+    """The CalibrationCell totals in build_stats' shape."""
+    from .models import CalibrationCell
+    stats = {}
+    for c in CalibrationCell.objects.all():
+        s = stats.setdefault(c.cls, {"n": 0, "hits": 0, "bins": {}, "lg": {}})
+        if c.league_key:
+            s["lg"].setdefault(c.league_key, {})[c.bin] = [c.n, c.hits]
+        else:
+            s["bins"][c.bin] = [c.n, c.hits]
+            s["n"] += c.n
+            s["hits"] += c.hits
+    return stats
+
+
 def load_stats(force=False):
-    """Calibration stats from our own finished matches, cached for a few hours."""
-    if not force:
+    """Calibration stats: every finished match ever imported, kept as
+    permanent totals (see fold_finished), cached for a few hours."""
+    folded = fold_finished()
+    if not force and not folded:
         cached = cache.get(CACHE_KEY)
         if cached is not None:
             return cached
-    from .models import Prediction
-    since = timezone.now() - timedelta(days=LOOKBACK_DAYS)
-    qs = (Prediction.objects
-          .filter(source="bzzoiro", match__status="finished", match__kickoff__gte=since,
-                  match__home_score__isnull=False, match__away_score__isnull=False)
-          .exclude(markets={})
-          .select_related("match__home_team", "match__away_team")
-          .iterator(chunk_size=500))
-    rows = ((p.markets, p.match.home_team.name, p.match.away_team.name,
-             p.match.home_score, p.match.away_score, p.match.league_id) for p in qs)
-    stats = build_stats(rows)
+    stats = stats_from_cells()
     cache.set(CACHE_KEY, stats, CACHE_SECONDS)
     return stats

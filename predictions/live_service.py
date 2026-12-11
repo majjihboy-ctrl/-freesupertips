@@ -11,17 +11,19 @@ within about a minute of full time.
 import re
 from datetime import timedelta
 
-import requests
-from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
 
-from . import market_data
+from . import bzz_api, market_data
 from .models import Match
 from . import multibet_service as mbs
 
-REFRESH_SECONDS = 30
+REFRESH_SECONDS = 60           # live scores: one /events/live/ call a minute at most
+RECENT_SECONDS = 600           # the two-day /events/ list (final scores): every 10 minutes
+MAINTENANCE_SECONDS = 1800     # odds sweep + tip holds between scheduled runs: every 30 minutes
 _LOCK_KEY = "scores-refresh-lock"
+_RECENT_LOCK_KEY = "scores-recent-lock"
+_MAINTENANCE_LOCK_KEY = "odds-maintenance-lock"
 _MINUTES_KEY = "live-minutes"
 
 # Same mapping the importer uses; anything else (1st_half, halftime, ...) is live.
@@ -72,11 +74,22 @@ def refresh_scores(session):
     """Pull live scores + recent events and write changes. Returns the number
     of matches updated."""
     live = market_data.fetch_live_events(session) or {}
-    cache.set(_MINUTES_KEY, {k: v.get("minute") for k, v in live.items()}, 120)
+    cache.set(_MINUTES_KEY, {k: v.get("minute") for k, v in live.items()}, 180)
 
-    today = timezone.localdate()
-    events = market_data.fetch_recent_events(session, today - timedelta(days=1), today)
-    by_id = {str(e["id"]): e for e in events if e.get("id") is not None}
+    # The full two-day list only every RECENT_SECONDS: it is several pages,
+    # and the live feed already carries every in-play score.
+    # ...except when a game we show as live has dropped out of the live feed:
+    # it has most likely just finished, so fetch its final score now.
+    now = timezone.now()
+    dropped = Match.objects.filter(
+        status="live", kickoff__gte=now - timedelta(hours=36),
+    ).exclude(external_id__in=list(live)).exists()
+    by_id = {}
+    if cache.add(_RECENT_LOCK_KEY, 1, RECENT_SECONDS) or (
+            dropped and cache.add(_RECENT_LOCK_KEY + "-forced", 1, 120)):
+        today = timezone.localdate()
+        events = market_data.fetch_recent_events(session, today - timedelta(days=1), today)
+        by_id = {str(e["id"]): e for e in events if e.get("id") is not None}
 
     ids = set(live) | set(by_id)
     if not ids:
@@ -101,7 +114,7 @@ def refresh_scores(session):
             changed.append(m)
     if changed:
         Match.objects.bulk_update(changed, ["status", "home_score", "away_score"])
-    if newly_finished:
+    if newly_finished and bzz_api.allow("extra"):
         try:
             market_data.sync_corners(session, budget_seconds=8, limit=15)
         except Exception:
@@ -112,15 +125,31 @@ def refresh_scores(session):
 def refresh_if_due():
     """Run refresh_scores() at most once per REFRESH_SECONDS (cache lock).
     Returns True if this call did the refresh."""
-    api_key = getattr(settings, "BZZOIRO_API_KEY", "")
-    if not api_key:
+    session = bzz_api.session()
+    if session is None or not bzz_api.allow("live"):
         return False
     if not cache.add(_LOCK_KEY, 1, REFRESH_SECONDS):
         return False
-    session = requests.Session()
-    session.headers.update({"Authorization": f"Token {api_key}"})
     try:
         refresh_scores(session)
+    except Exception:
+        return False
+    return True
+
+
+def maintenance_if_due():
+    """Between the scheduled refreshes, keep prices and tip holds current:
+    at most every MAINTENANCE_SECONDS, an odds sweep (a few requests for the
+    whole slate) followed by the hold check. Triggered by visitors' pages
+    (/api/tick/), so the final hour before each kickoff is covered whenever
+    anyone is on the site. Returns True if it ran."""
+    session = bzz_api.session()
+    if session is None or not bzz_api.allow("odds"):
+        return False
+    if not cache.add(_MAINTENANCE_LOCK_KEY, 1, MAINTENANCE_SECONDS):
+        return False
+    try:
+        market_data.sync_odds(session, budget_seconds=12)
     except Exception:
         return False
     return True
