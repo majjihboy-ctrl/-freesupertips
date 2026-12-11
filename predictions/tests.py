@@ -262,15 +262,39 @@ class TwentyTwoBetTests(TestCase):
 
 
 class DesignUpgradeTests(TestCase):
-    def test_upgrade_stylesheet_is_linked_after_the_base_styles(self):
+    def test_one_stylesheet_is_linked(self):
         html = self.client.get("/").content.decode()
-        self.assertIn("predictions/upgrade.css", html)
-        self.assertLess(html.index("predictions/theme.css"), html.index("predictions/upgrade.css"))
+        self.assertIn("predictions/site.css", html)
+        for old in ("styles.css", "theme.css", "upgrade.css", "matchpro.css", "mobile.css"):
+            self.assertNotIn(f"predictions/{old}", html)
 
     def test_stylesheet_file_exists_and_covers_both_themes(self):
         from pathlib import Path
-        css = (Path(__file__).parent / "static" / "predictions" / "upgrade.css").read_text()
+        css = (Path(__file__).parent / "static" / "predictions" / "site.css").read_text()
         self.assertIn('[data-theme="light"]', css)
         self.assertIn('[data-theme="dark"]', css)
-        self.assertIn(".fx-bar", css)
         self.assertIn("prefers-reduced-motion", css)
+
+
+class VipOffSaleTests(TestCase):
+    def test_no_vip_button_or_prices_while_off_sale(self):
+        from django.test import override_settings
+        with override_settings(VIP_ON_SALE=False):
+            home = self.client.get("/").content.decode()
+            self.assertNotIn("mp-vip-cta", home)
+            page = self.client.get("/upgrade/").content.decode()
+            self.assertIn("VIP isn't open yet", page)
+            self.assertNotIn("Ksh", page)
+
+    def test_switch_reopens_vip(self):
+        from django.test import override_settings
+        with override_settings(VIP_ON_SALE=True):
+            self.assertIn("mp-vip-cta", self.client.get("/").content.decode())
+            self.assertIn("Ksh 500", self.client.get("/upgrade/").content.decode())
+
+
+class HeroTests(TestCase):
+    def test_home_has_a_visible_headline(self):
+        html = self.client.get("/").content.decode()
+        self.assertIn('id="mp-hero-title"', html)
+        self.assertNotIn('<h1 class="visually-hidden">', html)

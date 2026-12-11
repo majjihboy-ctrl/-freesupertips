@@ -161,7 +161,8 @@ class HonestyAndChromeTests(TestCase):
         html = self.client.get(reverse("home")).content.decode()
         self.assertNotIn("vip-modal", html)
         self.assertNotIn("STK", html)
-        self.assertIn(reverse("upgrade"), html)
+        # VIP is off sale by default, so the page must not push people to pay
+        self.assertNotIn(reverse("upgrade"), html)
 
     def test_signed_in_header_says_profile(self):
         from django.contrib.auth import get_user_model

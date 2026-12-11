@@ -95,6 +95,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "predictions.context_processors.site_flags",
             ],
         },
     },
@@ -243,6 +244,12 @@ DEFAULT_FROM_EMAIL = config(
 # the "Chat on WhatsApp" button on the Upgrade page builds a valid
 # wa.me link. Left blank, that button is simply hidden.
 WHATSAPP_NUMBER = config("WHATSAPP_NUMBER", default="")
+
+# VIP is off sale until there is members-only content worth paying for. While
+# False the VIP button, prices and payment prompts are hidden everywhere;
+# existing members keep their access and issued codes can still be redeemed.
+# Set VIP_ON_SALE=True in the environment to reopen it.
+VIP_ON_SALE = config("VIP_ON_SALE", default=False, cast=bool)
 
 # Cron
 # Verifies that requests to /cron/cleanup-matches/ actually came from

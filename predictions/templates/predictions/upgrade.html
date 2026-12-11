@@ -5,6 +5,29 @@
 {% block top_banner %}{% endblock %}
 
 {% block content %}
+{% if not vip_on_sale %}
+<div class="upgrade-page">
+    <h1>VIP isn't open yet</h1>
+    <p class="upgrade-intro">There are no members-only tips right now, so we're not selling VIP. Everything on MatchPro is free: every tip, the daily multibets and the full results record.</p>
+    <p><a href="{% url 'home' %}" class="btn btn-green upgrade-cta">See today's tips</a></p>
+    {% if user.is_authenticated and user.profile.is_vip_active %}
+        <div class="alert alert-success upgrade-status">✓ Your VIP pass stays active until {{ user.profile.vip_expires_at|date:"F d, Y" }}.</div>
+    {% elif user.is_authenticated and not user.is_staff %}
+    <div class="auth-box upgrade-code">
+        <h2>Already have a code?</h2>
+        <p class="auth-intro">Codes we've already issued still work.</p>
+        <form method="post" action="{% url 'redeem_vip_code' %}">
+            {% csrf_token %}
+            <p>
+                <label for="vip-code">VIP code</label>
+                <input type="text" id="vip-code" name="code" placeholder="e.g. AB3D9F2K7Q" required autocapitalize="characters" autocomplete="off">
+            </p>
+            <button type="submit" class="btn btn-green">Redeem code</button>
+        </form>
+    </div>
+    {% endif %}
+</div>
+{% else %}
 <div class="upgrade-page">
     <h1>VIP membership</h1>
     <p class="upgrade-intro">Weekly and monthly passes. You arrange payment with us on WhatsApp and activate VIP with a code.</p>
@@ -66,4 +89,5 @@
         <a href="{% url 'login' %}?next={{ request.path }}" class="btn btn-green upgrade-cta">Log in to upgrade</a>
     {% endif %}
 </div>
+{% endif %}
 {% endblock %}

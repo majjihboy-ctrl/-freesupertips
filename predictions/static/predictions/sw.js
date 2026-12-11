@@ -1,9 +1,8 @@
-const CACHE_NAME = 'matchday-v4';
+const CACHE_NAME = 'matchday-v5';
 // '/' is intentionally excluded: it renders per-user content (login
 // state, VIP badge), so it must never be served from a stale cache.
 const urlsToCache = [
-    '/static/predictions/styles.css',
-    '/static/predictions/theme.css',
+    '/static/predictions/site.css',
     '/static/predictions/app.js'
 ];
 
