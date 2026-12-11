@@ -213,12 +213,14 @@ class Prediction(models.Model):
     # the closing price (Match.market_odds, last synced before kickoff) it
     # tells whether the tips beat the market -- see pick_backtest.roi_report.
     pick_price = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
-    pick_price_label = models.CharField(max_length=100, blank=True, default="")
+    pick_price_label = models.CharField(max_length=100, blank=True, default="", db_default="")
     # Held back before kickoff (pick_holds.evaluate_holds); never changed after.
-    withheld = models.BooleanField(default=False, db_index=True)
-    withheld_reason = models.CharField(max_length=60, blank=True, default="")
+    # db_default: the columns keep a database default, so an older release
+    # still running while a new one migrates can keep inserting rows.
+    withheld = models.BooleanField(default=False, db_default=False, db_index=True)
+    withheld_reason = models.CharField(max_length=60, blank=True, default="", db_default="")
     # Already added to the permanent CalibrationCell totals.
-    calibrated = models.BooleanField(default=False, db_index=True)
+    calibrated = models.BooleanField(default=False, db_default=False, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     objects = PublishedPredictionManager()
