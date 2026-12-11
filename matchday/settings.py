@@ -317,3 +317,8 @@ LOGGING = {
 
 # Predictions page: only selections the model rates at least this likely (percent) are published.
 CALLS_MIN_CONFIDENCE = config("CALLS_MIN_CONFIDENCE", default=80, cast=int)
+
+# Pick engine switches (see predictions/pick_engine.py and the staff
+# /staff/pick-report/ backtest, which shows whether each one helps).
+PICK_LEAGUE_CALIBRATION = config("PICK_LEAGUE_CALIBRATION", default=True, cast=bool)
+PICK_USE_XG = config("PICK_USE_XG", default=True, cast=bool)

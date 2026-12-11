@@ -202,6 +202,39 @@ def cron_sync_market_data(request):
 
 
 @never_cache
+def cron_refresh(request):
+    """Intraday refresh, run several times a day by Vercel Cron (vercel.json).
+
+    1. Re-imports today's and tomorrow's predictions, so a pick follows the
+       model's latest numbers (team news, lineups) right up to kickoff --
+       picks already kicked off are never touched -- and picks up scores of
+       games that just finished.
+    2. Spends what's left of the time budget on bookmaker odds, never-priced
+       and near-kickoff games first, so prices are close to the closing line.
+    Same shared-secret check as the other cron views."""
+    import time
+    from io import StringIO
+    from django.core.management import call_command
+
+    expected = f"Bearer {settings.CRON_SECRET}" if settings.CRON_SECRET else None
+    if not expected or request.headers.get("Authorization") != expected:
+        return HttpResponse(status=401)
+
+    started = time.monotonic()
+    out, err = StringIO(), StringIO()
+    call_command("import_bzzoiro", days=1, days_back=0, results_days_back=1, stdout=out, stderr=err)
+    # 60 s function limit: leave ~15 s for in-flight requests and the snapshot.
+    budget = int(45 - (time.monotonic() - started))
+    if budget >= 5:
+        call_command("sync_market_data", skip_corners=True, odds_budget=budget, stdout=out)
+    else:
+        out.write(f"Odds skipped: import used {45 - budget}s of the budget.\n")
+    if err.getvalue().strip():
+        return HttpResponse(out.getvalue() + "\nERRORS:\n" + err.getvalue(), content_type="text/plain", status=500)
+    return HttpResponse(out.getvalue(), content_type="text/plain")
+
+
+@never_cache
 def cron_import_bzzoiro(request):
     """Triggered daily by Vercel Cron (see vercel.json). Same shared-secret
     check as cron_cleanup_matches -- see that docstring for why."""

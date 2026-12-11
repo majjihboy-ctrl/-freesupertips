@@ -12,6 +12,7 @@ from predictions.views import (
     cron_cleanup_matches,
     cron_import_bzzoiro,
     cron_sync_market_data,
+    cron_refresh,
     api_tips,
     api_multibets,
     api_live_scores,
@@ -49,6 +50,8 @@ urlpatterns = [
     path("cron/import-bzzoiro/", cron_import_bzzoiro, name="cron_import_bzzoiro"),
     # Corner counts + bookmaker odds (also run by the cleanup cron).
     path("cron/sync-market-data/", cron_sync_market_data, name="cron_sync_market_data"),
+    # Intraday: today's/tomorrow's picks + odds, several times a day.
+    path("cron/refresh/", cron_refresh, name="cron_refresh"),
     # Public JSON of our derived picks (handy for social posts / bots).
     path("api/tips/<str:day>.json", api_tips, name="api_tips"),
     path("api/live-scores.json", api_live_scores, name="api_live_scores"),

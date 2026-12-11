@@ -103,6 +103,62 @@ def market_odds_for_leg(match_odds, market_type, label):
     return value if value > 1.0 else None
 
 
+def price_for_pick(match_odds, market_type, label, home, away):
+    """Decimal price for a published pick from a Match.market_odds blob.
+
+    Quoted selections (1X2, goals lines, BTTS) use the consensus price.
+    Double chance and draw no bet are not quoted by the feed, so they are
+    derived from the 1X2 prices:
+        double chance A or B = 1 / (1/A + 1/B)
+        draw no bet  X       = X * (1 - 1/Draw)
+    Corners and anything else return None (no market price)."""
+    direct = market_odds_for_leg(match_odds, market_type, label)
+    if direct:
+        return direct
+    if market_type not in ("double_chance", "draw_no_bet") or not match_odds:
+        return None
+    from .pick_engine import selection_class
+    cls = selection_class(market_type, label, home, away)
+    get = lambda key: market_odds_for_leg(match_odds, "match_result", key)
+    h, d, a = get("Home Win"), get("Draw"), get("Away Win")
+    pairs = {"dc:home_draw": (h, d), "dc:away_draw": (a, d), "dc:home_away": (h, a)}
+    if cls in pairs:
+        x, y = pairs[cls]
+        return round(1.0 / (1.0 / x + 1.0 / y), 2) if x and y else None
+    if cls in ("dnb:home", "dnb:away"):
+        x = h if cls == "dnb:home" else a
+        return round(x * (1.0 - 1.0 / d), 2) if x and d else None
+    return None
+
+
+def stamp_pick_prices(match_ids=None):
+    """Record the market price of each upcoming published pick the first
+    time one is available, and again whenever the pick itself changed.
+    Returns how many predictions were stamped."""
+    from decimal import Decimal
+    qs = (Prediction.objects
+          .filter(source="bzzoiro", match__kickoff__gt=timezone.now())
+          .exclude(match__market_odds__isnull=True)
+          .select_related("match__home_team", "match__away_team"))
+    if match_ids is not None:
+        qs = qs.filter(match_id__in=list(match_ids))
+    stamped = []
+    for p in qs:
+        if p.pick_price is not None and p.pick_price_label == p.prediction:
+            continue
+        price = price_for_pick(p.match.market_odds, p.market_type, p.prediction,
+                               p.match.home_team.name, p.match.away_team.name)
+        if p.pick_price_label != p.prediction:
+            p.pick_price = None
+        if price:
+            p.pick_price = Decimal(str(round(price, 2)))
+        p.pick_price_label = p.prediction if price else ""
+        stamped.append(p)
+    if stamped:
+        Prediction.objects.bulk_update(stamped, ["pick_price", "pick_price_label"])
+    return sum(1 for p in stamped if p.pick_price is not None)
+
+
 # --------------------------------------------------------------------------
 # Network (best-effort)
 # --------------------------------------------------------------------------
@@ -162,16 +218,42 @@ def sync_corners(session, budget_seconds=20, limit=60):
     return len(updated)
 
 
-def sync_odds(session, budget_seconds=25, limit=120, horizon_hours=36):
-    """Refresh consensus odds for upcoming matches that have a prediction.
-    Returns how many matches got prices."""
-    now = timezone.now()
+def odds_queue(now=None, horizon_hours=48, min_age_minutes=50):
+    """Upcoming predicted matches whose odds should be (re)fetched, most
+    urgent first: never priced, then oldest price; ties by soonest kickoff.
+    Matches priced in the last `min_age_minutes` are left alone, so several
+    runs a day spread over the whole slate instead of re-fetching the same
+    games. There is no fixed cap: the time budget decides how many fit."""
+    from django.utils.dateparse import parse_datetime
+    now = now or timezone.now()
     matches = list(
         Match.objects.filter(
             status="scheduled", kickoff__gte=now, kickoff__lt=now + timedelta(hours=horizon_hours),
             id__in=Prediction.objects.filter(source="bzzoiro").values("match_id"),
-        ).exclude(external_id__isnull=True).order_by("kickoff")[:limit]
+        ).exclude(external_id__isnull=True).order_by("kickoff")
     )
+    fresh_after = now - timedelta(minutes=min_age_minutes)
+    queue = []
+    for m in matches:
+        stamp = parse_datetime(str((m.market_odds or {}).get("fetched_at") or "")) if m.market_odds else None
+        if stamp and stamp > fresh_after:
+            continue
+        # Within 3 hours of kickoff the price is close to the closing line:
+        # those come right after the never-priced ones.
+        near = m.kickoff - now <= timedelta(hours=3)
+        queue.append(((0 if stamp is None else 1 if near else 2), stamp or now, m.kickoff, m))
+    queue.sort(key=lambda t: t[:3])
+    return [t[3] for t in queue]
+
+
+def sync_odds(session, budget_seconds=25, limit=None, horizon_hours=48):
+    """Refresh consensus odds for upcoming matches that have a prediction,
+    stalest first, until the time budget runs out. Returns how many matches
+    got prices."""
+    now = timezone.now()
+    matches = odds_queue(now, horizon_hours=horizon_hours)
+    if limit:
+        matches = matches[:limit]
     if not matches:
         return 0
 
@@ -179,7 +261,7 @@ def sync_odds(session, budget_seconds=25, limit=120, horizon_hours=36):
         lambda m: extract_consensus_odds(_get_json(session, f"{API_BASE}/events/{m.external_id}/odds/")),
         matches, budget_seconds,
     )
-    stamp = now.isoformat()
+    stamp = timezone.now().isoformat()
     updated = []
     for match, odds in results:
         if odds:
@@ -187,6 +269,7 @@ def sync_odds(session, budget_seconds=25, limit=120, horizon_hours=36):
             updated.append(match)
     if updated:
         Match.objects.bulk_update(updated, ["market_odds"])
+        stamp_pick_prices([m.id for m in updated])
     return len(updated)
 
 

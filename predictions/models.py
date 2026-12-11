@@ -197,6 +197,12 @@ class Prediction(models.Model):
         help_text="Extra market breakdown (BTTS %, over/under %, correct score, expected goals) "
                    "for auto-imported picks. Not used for manual predictions.",
     )
+    # Bookmaker price for THIS pick when it was first quoted after the pick
+    # was set (re-stamped if the pick changes before kickoff). Compared with
+    # the closing price (Match.market_odds, last synced before kickoff) it
+    # tells whether the tips beat the market -- see pick_backtest.roi_report.
+    pick_price = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+    pick_price_label = models.CharField(max_length=100, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -20,6 +20,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--corners-budget", type=int, default=20, help="Seconds for the corners pass.")
         parser.add_argument("--odds-budget", type=int, default=25, help="Seconds for the odds pass.")
+        parser.add_argument("--skip-corners", action="store_true", help="Odds only (the intraday refresh).")
 
     def handle(self, *args, **options):
         api_key = getattr(settings, "BZZOIRO_API_KEY", "")
@@ -30,8 +31,9 @@ class Command(BaseCommand):
         session = requests.Session()
         session.headers.update({"Authorization": f"Token {api_key}"})
 
-        corners = market_data.sync_corners(session, budget_seconds=options["corners_budget"])
-        odds = market_data.sync_odds(session, budget_seconds=options["odds_budget"])
+        corners = 0 if options["skip_corners"] else market_data.sync_corners(
+            session, budget_seconds=options["corners_budget"])
+        odds = market_data.sync_odds(session, budget_seconds=max(options["odds_budget"], 0))
         self.stdout.write(self.style.SUCCESS(
             f"Corners filled for {corners} match(es); consensus odds for {odds} match(es)."
         ))

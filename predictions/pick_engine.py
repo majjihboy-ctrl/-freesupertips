@@ -28,13 +28,28 @@ from datetime import timedelta
 from .market_picks import extract_family_selections
 
 SHRINK_K = 20          # pseudo-observations pulling a sparse bin toward the stated probability
+LEAGUE_SHRINK_K = 30   # pseudo-observations pulling a league's bin toward the all-league value
 MIN_CLASS_N = 40       # below this a class has no trustworthy everyday rate
 MIN_PROB = 60.0        # calibrated floor for a pick
-CACHE_KEY = "pick_engine_stats_v1"
+CACHE_KEY = "pick_engine_stats_v2"
 CACHE_SECONDS = 6 * 3600
 LOOKBACK_DAYS = 240
 
 GRADABLE_MARKETS = {"match_result", "double_chance", "btts", "over_under", "draw_no_bet"}
+
+
+def pick_selections(markets, home, away):
+    """Every selection a single-match pick can be: the multibet families plus
+    the "No" side of both-teams-to-score (multibets only offer "Yes")."""
+    out = list(extract_family_selections(markets, home, away))
+    btts = (markets or {}).get("btts") or {}
+    try:
+        no = float(btts["prob_no"]) if btts.get("prob_no") is not None else 100.0 - float(btts["prob_yes"])
+    except (KeyError, TypeError, ValueError):
+        no = None
+    if no is not None:
+        out.append(("btts", "BTTS: No", no))
+    return out
 
 
 def selection_class(market_type, label, home, away):
@@ -104,10 +119,15 @@ def _bin(prob):
 
 def build_stats(rows):
     """rows: iterable of (markets, home_name, away_name, home_score, away_score)
-    for FINISHED matches. Returns {class: {"n", "hits", "bins": {bin: [n, hits]}}}."""
-    stats = defaultdict(lambda: {"n": 0, "hits": 0, "bins": defaultdict(lambda: [0, 0])})
-    for markets, home, away, hs, as_ in rows:
-        for market_type, label, prob in extract_family_selections(markets, home, away):
+    or the same plus a league key, for FINISHED matches.
+    Returns {class: {"n", "hits", "bins": {bin: [n, hits]},
+                     "lg": {league: {bin: [n, hits]}}}}."""
+    stats = defaultdict(lambda: {"n": 0, "hits": 0, "bins": defaultdict(lambda: [0, 0]),
+                                 "lg": defaultdict(lambda: defaultdict(lambda: [0, 0]))})
+    for row in rows:
+        markets, home, away, hs, as_ = row[:5]
+        league = row[5] if len(row) > 5 else None
+        for market_type, label, prob in pick_selections(markets, home, away):
             if market_type not in GRADABLE_MARKETS or prob is None:
                 continue
             cls = selection_class(market_type, label, home, away)
@@ -117,22 +137,53 @@ def build_stats(rows):
             s = stats[cls]
             s["n"] += 1
             s["hits"] += 1 if hit else 0
-            b = s["bins"][_bin(prob)]
-            b[0] += 1
-            b[1] += 1 if hit else 0
-    return {c: {"n": s["n"], "hits": s["hits"], "bins": {k: list(v) for k, v in s["bins"].items()}}
+            for b in ([s["bins"][_bin(prob)]] +
+                      ([s["lg"][str(league)][_bin(prob)]] if league is not None else [])):
+                b[0] += 1
+                b[1] += 1 if hit else 0
+    return {c: {"n": s["n"], "hits": s["hits"], "bins": {k: list(v) for k, v in s["bins"].items()},
+                "lg": {lg: {k: list(v) for k, v in bins.items()} for lg, bins in s["lg"].items()}}
             for c, s in stats.items()}
 
 
-def calibrated(prob, cls, stats):
-    """Stated probability corrected by what happened in its bin. Falls back to
-    the stated value when we have no history for the class."""
+def calibrated(prob, cls, stats, league=None):
+    """Stated probability corrected by what happened in its bin, then by what
+    happened in the same bin in this league. Each level is shrunk toward the
+    one above it, so a league with little history barely moves the number.
+    Falls back to the stated value when we have no history for the class."""
     s = (stats or {}).get(cls)
     if not s:
         return float(prob)
     n, hits = s["bins"].get(_bin(prob), [0, 0])
-    p = (hits + SHRINK_K * prob / 100.0) / (n + SHRINK_K) * 100.0
-    return max(1.0, min(99.0, p))
+    p = (hits + SHRINK_K * prob / 100.0) / (n + SHRINK_K)
+    if league is not None:
+        ln, lhits = (s.get("lg") or {}).get(str(league), {}).get(_bin(prob), [0, 0])
+        p = (lhits + LEAGUE_SHRINK_K * p) / (ln + LEAGUE_SHRINK_K)
+    return max(1.0, min(99.0, p * 100.0))
+
+
+def xg_conflict(cls, markets):
+    """True when the model's own expected goals clearly disagree with a
+    selection (e.g. "Over 2.5" while the two sides add up to 1.9 xG).
+    Conservative thresholds: only an obvious contradiction counts."""
+    xg = (markets or {}).get("expected_goals") or {}
+    try:
+        h, a = float(xg["home"]), float(xg["away"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    total, low = h + a, min(h, a)
+    limits = {
+        "ou:over_1.5": total < 1.7, "ou:over_2.5": total < 2.3, "ou:over_3.5": total < 2.9,
+        "ou:under_1.5": total > 2.1, "ou:under_2.5": total > 2.9, "ou:under_3.5": total > 3.6,
+        "btts:yes": low < 0.85, "btts:no": low > 1.4,
+    }
+    if cls in limits:
+        return limits[cls]
+    if cls in ("1x2:home", "dnb:home", "dc:home_draw"):
+        return a - h > 0.3
+    if cls in ("1x2:away", "dnb:away", "dc:away_draw"):
+        return h - a > 0.3
+    return False
 
 
 def everyday_rate(cls, stats):
@@ -155,17 +206,19 @@ def info_bits(p, base):
     return p * math.log2(p / b) + (1 - p) * math.log2((1 - p) / (1 - b))
 
 
-def choose_pick(markets, home, away, stats=None, min_prob=MIN_PROB):
+def choose_pick(markets, home, away, stats=None, min_prob=MIN_PROB, league=None, use_xg=True):
     """Returns a dict with market_type, label, raw, probability (calibrated),
-    base_rate, bits; or None when the match has no gradable selection."""
+    base_rate, bits; or None when the match has no gradable selection.
+    `league` turns on the per-league calibration; `use_xg` skips selections
+    the model's own expected goals contradict (see xg_conflict)."""
     best = None
-    for market_type, label, raw in extract_family_selections(markets, home, away):
+    for market_type, label, raw in pick_selections(markets, home, away):
         if market_type not in GRADABLE_MARKETS or raw is None:
             continue
         cls = selection_class(market_type, label, home, away)
         if cls is None:
             continue
-        prob = calibrated(raw, cls, stats)
+        prob = calibrated(raw, cls, stats, league)
         base = everyday_rate(cls, stats)
         bits = info_bits(prob, base) if base is not None else 0.0
         cand = {"market_type": market_type, "label": label, "raw": raw, "probability": prob,
@@ -173,7 +226,7 @@ def choose_pick(markets, home, away, stats=None, min_prob=MIN_PROB):
         # Eligible picks (above the floor) rank by information, then probability.
         # With no history at all every pick has 0 bits, so this is plain
         # highest-probability, the old behaviour, until history exists.
-        eligible = prob >= min_prob
+        eligible = prob >= min_prob and not (use_xg and xg_conflict(cls, markets))
         key = (1 if eligible else 0, bits if eligible else 0.0, prob)
         if best is None or key > best[0]:
             best = (key, cand)
@@ -195,7 +248,7 @@ def load_stats(force=False):
           .select_related("match__home_team", "match__away_team")
           .iterator(chunk_size=500))
     rows = ((p.markets, p.match.home_team.name, p.match.away_team.name,
-             p.match.home_score, p.match.away_score) for p in qs)
+             p.match.home_score, p.match.away_score, p.match.league_id) for p in qs)
     stats = build_stats(rows)
     cache.set(CACHE_KEY, stats, CACHE_SECONDS)
     return stats

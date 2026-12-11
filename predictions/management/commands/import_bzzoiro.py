@@ -336,7 +336,9 @@ class Command(BaseCommand):
                 continue
 
             best = pick_engine.choose_pick(
-                markets, event.get("home_team", ""), event.get("away_team", ""), calib
+                markets, event.get("home_team", ""), event.get("away_team", ""), calib,
+                league=match.league_id if getattr(settings, "PICK_LEAGUE_CALIBRATION", True) else None,
+                use_xg=getattr(settings, "PICK_USE_XG", True),
             )
             if best is None:
                 continue
@@ -375,6 +377,15 @@ class Command(BaseCommand):
             Prediction.objects.bulk_update(
                 preds_to_update, ["tip_type", "prediction", "odds", "confidence", "markets", "market_type"]
             )
+
+        # A pick that changed needs its market price re-stamped (prices that
+        # are already stored for the match are reused; no extra API calls).
+        try:
+            from predictions.market_data import stamp_pick_prices
+            stamp_pick_prices([p.match_id for p in preds_to_update] +
+                              [p.match_id for p in preds_to_create if p.match_id])
+        except Exception as exc:  # pricing must never break the import
+            self.stdout.write(self.style.WARNING(f"Pick prices not stamped: {exc}"))
 
         # ---- Pass 4: refresh richer per-fixture detail + finished scores ----
         # (/predictions/'s embedded event object doesn't carry H2H, weather,

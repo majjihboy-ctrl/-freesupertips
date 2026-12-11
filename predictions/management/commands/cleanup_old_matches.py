@@ -10,15 +10,15 @@ class Command(BaseCommand):
     help = (
         "Delete matches older than the retention window so finished tips "
         "remain available on the Results page for accuracy tracking. "
-        "Default keeps 45 days of history."
+        "Default keeps 90 days of history (the pick engine calibrates from it)."
     )
 
     def add_arguments(self, parser):
         parser.add_argument(
             "--days",
             type=int,
-            default=45,
-            help="Keep matches with kickoff within the last N days. Default 45.",
+            default=90,
+            help="Keep matches with kickoff within the last N days. Default 90.",
         )
 
     def handle(self, *args, **options):
