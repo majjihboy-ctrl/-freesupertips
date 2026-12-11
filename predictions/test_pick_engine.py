@@ -99,12 +99,11 @@ class ChoiceTests(SimpleTestCase):
 
 
 class HomeLayoutTests(TestCase):
-    def test_banner_sits_below_record_strip(self):
+    def test_no_ad_banner_above_the_tips(self):
         html = self.client.get(reverse("home")).content.decode()
-        strip = html.find('class="record-strip')
-        banner = html.find("aff-frame--sidebar")
-        self.assertGreater(strip, 0)
-        self.assertGreater(banner, strip)
+        tips = html.find('class="mp-list-section"')
+        self.assertGreater(tips, 0)
+        self.assertNotIn("aff-frame", html[:tips])
 
     def test_banner_still_on_other_pages(self):
         html = self.client.get(reverse("results")).content.decode()

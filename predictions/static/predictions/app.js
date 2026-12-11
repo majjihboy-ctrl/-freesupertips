@@ -1,11 +1,8 @@
 (function() {
     'use strict';
 
-    // Dark/light mode is handled entirely by the inline script and click
-    // handler in base.html (sets data-theme="dark"/"light" on <html>,
-    // persisted to localStorage under the "theme" key). Kept out of this
-    // file so the very first paint can be gated synchronously in <head>
-    // before app.js has even loaded, avoiding a flash of the wrong theme.
+    // The site has one (dark) theme; base.html clears any old "theme"
+    // preference left in localStorage by the retired light mode.
 
     // ── Clickable Table Rows ──
     document.querySelectorAll('.clickable-row').forEach(function(row) {

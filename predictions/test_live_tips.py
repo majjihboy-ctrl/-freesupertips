@@ -188,6 +188,5 @@ class EndpointTests(Base):
         response = self.client.get(reverse("tips_list", args=["free"]), {"day": "today"})
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
-        self.assertIn(f'data-match="{m.id}"', html)
-        self.assertIn('data-label="Home Win"', html)
-        self.assertIn(reverse("api_live_tips"), html)
+        self.assertIn(f'data-tip="{m.id}|Home Win"', html)
+        self.assertIn(f'data-live-url="{reverse("api_live_tips")}"', html)

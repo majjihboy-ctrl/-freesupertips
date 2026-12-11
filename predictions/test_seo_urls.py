@@ -125,9 +125,8 @@ class PredictionOfTheDayTests(TestCase):
 
     def test_three_clean_cards_without_bet_buttons(self):
         html = self.client.get("/").content.decode()
-        hero = html[html.index('class="pod home-pod"'):html.index('class="pod home-pod"') + 6000]
-        hero = hero[:hero.index("</section>")]
-        self.assertEqual(hero.count('class="pod-card"'), 3)
-        self.assertEqual(hero.count("View prediction"), 3)
+        hero = html[html.index('class="mp-hero"'):html.index('class="mp-list-section"')]
+        self.assertEqual(hero.count('class="mp-hero-pick"') + hero.count('class="mp-spotlight"'), 3)
+        self.assertEqual(hero.count("View analysis"), 3)
         self.assertNotIn("Mozzart", hero)
         self.assertNotIn("market odds", hero)

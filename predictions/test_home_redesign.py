@@ -98,7 +98,7 @@ class HomeRedesignTests(TestCase):
         for m in (late, early, col):
             self._pred(m, "Home Win", "match_result", 70)
         html = self.client.get(reverse("home")).content.decode()
-        html = html[html.index('<div class="match-list">'):]  # skip the top-picks block
+        html = html[html.index('<div class="mp-match-list">'):]  # skip the hero and top-picks block
         order = [html.index(n) for n in ("Villa", "Spurs", "Cali")]
         self.assertEqual(order, sorted(order))
 
@@ -106,7 +106,7 @@ class HomeRedesignTests(TestCase):
         html = self.client.get(reverse("home")).content.decode()
         self.assertNotIn('name="keywords"', html)
         self.assertIn("Filter by market", html)
-        self.assertIn("How it works", html)
+        self.assertIn("How the model works", html)
 
     def test_how_it_works_page(self):
         r = self.client.get(reverse("how_it_works"))

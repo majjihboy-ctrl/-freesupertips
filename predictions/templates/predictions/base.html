@@ -9,10 +9,10 @@
 <title>{% block title %}MatchPro — Football tips with a public record{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="{% static 'predictions/site.css' %}">
-<script>(function(){try{document.documentElement.dataset.theme=localStorage.getItem('theme')||'dark'}catch(e){document.documentElement.dataset.theme='dark'}})();</script>
+<script>try{localStorage.removeItem('theme')}catch(e){}</script>
 {% block schema %}{% endblock %}{% block extra_head %}{% endblock %}
 </head>
-<body>
+<body data-live-url="{% url 'api_live_tips' %}">
 <header class="mp-header"><div class="mp-header-inner">
 <a href="{% url 'home' %}" class="mp-brand" aria-label="MatchPro home"><span class="mp-mark">MP</span><span>Match<span class="mp-brand-pro">Pro</span></span></a>
 <nav class="mp-nav" aria-label="Main navigation"><a href="{% url 'home' %}" class="{% if request.resolver_match.url_name == 'home' or request.resolver_match.url_name == 'tips_page' %}is-active{% endif %}">Tips</a><a href="{% url 'calls' %}" class="{% if request.resolver_match.url_name == 'calls' %}is-active{% endif %}">Top Picks</a><a href="{% url 'accumulator' %}" class="{% if request.resolver_match.url_name == 'accumulator' %}is-active{% endif %}">Acca</a><a href="{% url 'results' %}" class="{% if request.resolver_match.url_name == 'results' %}is-active{% endif %}">Results</a></nav>

@@ -9,3 +9,55 @@ function syncButtons(){document.querySelectorAll('[data-acca-item]').forEach(fun
 function renderSlip(){var items=drawer.querySelector('.mp-acca-items'),probability=1;items.innerHTML='';selections.forEach(function(item,id){probability*=item.prob/100;var node=document.createElement('div');node.className='mp-acca-item';node.innerHTML='<span><b></b><small></small></span><button class="mp-acca-remove" type="button" aria-label="Remove pick">×</button>';node.querySelector('b').textContent=item.match;node.querySelector('small').textContent=item.pick+' · '+item.prob+'%';node.querySelector('button').addEventListener('click',function(){selections.delete(id);syncButtons();renderSlip()});items.appendChild(node)});drawer.hidden=selections.size===0;var combinedProb=selections.size?(probability*100).toFixed(2)+'%':'—',combinedOdds=selections.size?(1/probability).toFixed(2):'—';drawer.querySelector('.mp-acca-count').textContent=selections.size+' Picks';drawer.querySelector('.mp-combined-prob').textContent=combinedProb;drawer.querySelector('.mp-combined-odds').textContent=combinedOdds;drawer.querySelector('.mp-acca-compact-odds').textContent=combinedOdds;drawer.querySelector('.mp-acca-compact-prob').textContent=combinedProb;if(badge){badge.hidden=!selections.size;badge.textContent=selections.size}}
 document.addEventListener('click',function(event){var button=event.target.closest('[data-acca-toggle]');if(!button)return;var card=button.closest('[data-acca-item]');if(!card)return;var id=card.dataset.accaId;if(selections.has(id)){selections.delete(id)}else{var probability=Number(card.dataset.prob);if(!probability||probability>100)return;selections.set(id,{match:card.dataset.match,pick:card.dataset.pick,prob:probability,odds:Number(card.dataset.odds)||100/probability})}syncButtons();renderSlip()});drawer.addEventListener('click',function(event){if(event.target.closest('.mp-acca-expand')){drawer.classList.toggle('is-expanded');event.target.closest('.mp-acca-expand').setAttribute('aria-expanded',drawer.classList.contains('is-expanded')?'true':'false')}if(event.target.closest('[data-acca-clear]')){selections.clear();syncButtons();renderSlip()}});drawer.querySelector('[data-acca-copy]').addEventListener('click',function(){var content='MatchPro Acca\n'+Array.from(selections.values()).map(function(item,index){return(index+1)+'. '+item.match+' — '+item.pick+' ('+item.prob+'%)'}).join('\n')+'\nCombined probability: '+drawer.querySelector('.mp-combined-prob').textContent+'\nFair odds: '+drawer.querySelector('.mp-combined-odds').textContent;var button=drawer.querySelector('[data-acca-copy]');if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(content).then(function(){button.textContent='Copied!';setTimeout(function(){button.textContent='Copy Slip'},1400)});else{var field=document.createElement('textarea');field.value=content;document.body.appendChild(field);field.select();document.execCommand('copy');field.remove();button.textContent='Copied!';setTimeout(function(){button.textContent='Copy Slip'},1400)}});
 })();
+
+/* Live scores on tip rows: rows for matches that have kicked off ask
+   /api/live-tips.json every minute (while the tab is visible) and show
+   "LIVE 1–2" or "FT 2–0 · Won". Stops once every tracked match is final. */
+(function () {
+  var url = document.body.getAttribute('data-live-url');
+  if (!url || !window.fetch) return;
+  var rows = [].slice.call(document.querySelectorAll('[data-tip][data-state="live"], [data-tip][data-state="started"]'));
+  if (!rows.length) return;
+  var WORDS = { won: 'Won', lost: 'Lost', void: 'Void', winning: 'winning', losing: 'losing', level: 'level' };
+
+  function statusFor(row) {
+    var el = row.querySelector('[data-live-status]');
+    if (!el) {
+      el = document.createElement('span');
+      el.className = 'mp-row-status';
+      el.setAttribute('data-live-status', '');
+      var top = row.querySelector('.mp-match-top');
+      if (top) top.appendChild(el);
+    }
+    return el;
+  }
+
+  function poll() {
+    if (document.hidden || !rows.length) return;
+    var qs = rows.map(function (r) { return 'tip=' + encodeURIComponent(r.getAttribute('data-tip')); }).join('&');
+    fetch(url + '?' + qs, { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data || !data.tips) return;
+        rows = rows.filter(function (row) {
+          var t = data.tips[row.getAttribute('data-tip')];
+          if (!t || !t.score) return true;
+          var el = statusFor(row);
+          el.classList.remove('is-won', 'is-lost', 'is-winning', 'is-losing');
+          if (t.final) {
+            el.textContent = 'FT ' + t.score + (WORDS[t.state] ? ' · ' + WORDS[t.state] : '');
+            if (t.state === 'won' || t.state === 'lost') el.classList.add('is-' + t.state);
+            return false;
+          }
+          el.textContent = 'LIVE ' + t.score + (t.minute ? ' · ' + t.minute + "'" : '');
+          if (t.state === 'winning' || t.state === 'losing') el.classList.add('is-' + t.state);
+          return true;
+        });
+        if (!rows.length) clearInterval(timer);
+      })
+      .catch(function () {});
+  }
+
+  var timer = setInterval(poll, 60000);
+  poll();
+})();

@@ -268,11 +268,10 @@ class DesignUpgradeTests(TestCase):
         for old in ("styles.css", "theme.css", "upgrade.css", "matchpro.css", "mobile.css"):
             self.assertNotIn(f"predictions/{old}", html)
 
-    def test_stylesheet_file_exists_and_covers_both_themes(self):
+    def test_stylesheet_file_exists_and_is_dark_only(self):
         from pathlib import Path
         css = (Path(__file__).parent / "static" / "predictions" / "site.css").read_text()
-        self.assertIn('[data-theme="light"]', css)
-        self.assertIn('[data-theme="dark"]', css)
+        self.assertNotIn('[data-theme="light"]', css)   # one theme only
         self.assertIn("prefers-reduced-motion", css)
 
 

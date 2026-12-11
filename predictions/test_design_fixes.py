@@ -94,18 +94,19 @@ class HomeDesignTests(TestCase):
         for i, c in enumerate((80, 78, 76)):
             self._fixture(self.big, f"Home {i}", f"Away {i}", c)
         html = self._html()
-        hero = html[html.index('class="pod home-pod"'):]
-        hero = hero[:hero.index("</section>")]
+        hero = html[html.index('class="mp-hero"'):html.index('class="mp-list-section"')]
         self.assertNotIn("Enugu Rangers", hero)
-        self.assertEqual(hero.count('class="pod-card"'), 3)
-        self.assertIn("Top picks today", hero)
+        # the strongest pick in the hero card, the next two as spotlight cards
+        self.assertEqual(hero.count('class="mp-hero-pick"'), 1)
+        self.assertEqual(hero.count('class="mp-spotlight"'), 2)
+        self.assertIn("More top picks", hero)
 
     def test_hero_dips_into_other_leagues_when_short(self):
         self._fixture(self.small, "Enugu Rangers", "Inter Lagos", 93)
         self._fixture(self.big, "Home 0", "Away 0", 80)
-        hero = self._html()
-        hero = hero[hero.index('class="pod home-pod"'):]
-        self.assertIn("Enugu Rangers", hero[:hero.index("</section>")])
+        html = self._html()
+        hero = html[html.index('class="mp-hero"'):html.index('class="mp-list-section"')]
+        self.assertIn("Enugu Rangers", hero)
 
     def test_labels_use_full_names_and_one_style(self):
         self._fixture(self.big, "Charlton Athletic", "Birmingham City", 80,
@@ -121,23 +122,22 @@ class HomeDesignTests(TestCase):
         self.assertNotIn("Market odds", html)
         self.assertNotIn("Fair odds", html)
 
-    def test_leagues_are_collapsible_with_counts_and_top_six_open(self):
+    def test_every_league_gets_a_section_with_a_count(self):
         for n in range(8):
             league = League.objects.create(name=f"Premier League {n}", country="X")
             self._fixture(league, f"H{n}", f"A{n}", 80)
         html = self._html()
-        self.assertEqual(html.count('<details class="league-section"'), 8)
-        self.assertEqual(html.count('class="league-section" data-league="'), 8)
-        self.assertEqual(html.count(" open>"), 6)
-        self.assertIn('class="league-count"', html)
+        self.assertEqual(html.count("data-league-section"), 8)
+        self.assertEqual(html.count('class="mp-league-count"'), 8)
 
     def test_default_filter_is_65_with_a_select_not_49_chips(self):
         self._fixture(self.big, "Home 0", "Away 0", 80)
         html = self._html()
-        self.assertRegex(html, r'class="filter-chip is-active" data-v="65"')
-        self.assertIn('id="league-select"', html)
-        self.assertNotIn('class="filter-chip" data-v="all"', html)
-        self.assertIn('id="low-note"', html)
+        # matchpro.js starts at 65%; the chips and the hidden-count note must exist
+        self.assertIn('id="mp-confidence-filter"', html)
+        self.assertIn('data-min="65"', html)
+        self.assertIn('id="mp-filter-note"', html)
+        self.assertIn('id="mp-league-search"', html)
 
     def test_badges_unique_inside_a_league(self):
         self._fixture(self.big, "Al-Fayha", "Al-Fateh", 80)
