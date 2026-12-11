@@ -51,6 +51,44 @@ class PriceInfoTests(SimpleTestCase):
         self.assertEqual(mbs.price_info(legs, 64.0)["basis"], "fair")
 
 
+class PriceSanityTests(SimpleTestCase):
+    def test_unreachable_worth_price_is_flagged(self):
+        # 1.03 x model 1.26 = 1.30 at the bookmakers, far below the 1.59 "play at" price
+        legs = [{"odds_source": "market", "odds": 1.03, "probability": 83.0},
+                {"odds_source": "model", "odds": 1.26, "probability": 80.0}]
+        info = mbs.price_info(legs, 66.4)
+        self.assertEqual(info["estimated_odds"], 1.30)
+        self.assertFalse(info["reachable"])
+
+    def test_reachable_when_bookmaker_pays_enough(self):
+        legs = [{"odds_source": "market", "odds": 1.40, "probability": 78.0},
+                {"odds_source": "model", "odds": 1.27, "probability": 79.0}]
+        self.assertTrue(mbs.price_info(legs, 61.6)["reachable"])
+
+    def test_wild_disagreement_never_claims_an_edge(self):
+        # model 81%, bookmakers 3.36 (30%): a feed error, not a +180% edge
+        legs = [{"odds_source": "market", "odds": 3.36, "probability": 81.0},
+                {"odds_source": "market", "odds": 1.25, "probability": 83.0}]
+        info = mbs.price_info(legs, 66.6)
+        self.assertIsNone(info["edge"])
+        self.assertEqual(info["basis"], "fair")
+
+    def test_credible_price_helper(self):
+        from predictions.market_picks import is_credible_price, is_value_pick
+        self.assertTrue(is_credible_price(70, 1.50))
+        self.assertFalse(is_credible_price(81, 3.36))
+        self.assertTrue(is_credible_price(70, None))
+        self.assertFalse(is_value_pick(81, 3.36))
+
+
+class WomensLeagueTests(SimpleTestCase):
+    def test_detects_womens_competitions(self):
+        from predictions.models import League
+        self.assertTrue(League(name="Frauen-Bundesliga").is_womens)
+        self.assertTrue(League(name="Women's Super League").is_womens)
+        self.assertFalse(League(name="2. Bundesliga").is_womens)
+
+
 class TierBuilderTests(SimpleTestCase):
     def _opts(self, probs, market="over_under", bits=None):
         return [{"match_id": i, "market_type": market, "label": f"Over {i}.5 Goals",
@@ -116,3 +154,21 @@ class TierBuilderTests(SimpleTestCase):
             o["league_id"] = 7                 # every leg from one league
         for s in assemble_tier(opts, "standard"):
             self.assertLessEqual(len(s["legs"]), 2)
+
+
+class DoubleChanceGradingTests(SimpleTestCase):
+    def _pred(self, label):
+        from types import SimpleNamespace
+        match = SimpleNamespace(home_team="Mjällby AIF", away_team="Pafos FC")
+        return SimpleNamespace(market_type="double_chance", prediction=label, match=match)
+
+    def test_away_or_draw_wins_when_away_side_wins(self):
+        from predictions.views import _grade_prediction
+        self.assertTrue(_grade_prediction(self._pred("Double Chance: Pafos FC or Draw"), 0, 1)[1])
+        self.assertTrue(_grade_prediction(self._pred("Double Chance: Pafos FC or Draw"), 1, 1)[1])
+        self.assertFalse(_grade_prediction(self._pred("Double Chance: Pafos FC or Draw"), 2, 1)[1])
+
+    def test_home_or_draw(self):
+        from predictions.views import _grade_prediction
+        self.assertTrue(_grade_prediction(self._pred("Double Chance: Mjällby AIF or Draw"), 2, 0)[1])
+        self.assertFalse(_grade_prediction(self._pred("Double Chance: Mjällby AIF or Draw"), 0, 1)[1])

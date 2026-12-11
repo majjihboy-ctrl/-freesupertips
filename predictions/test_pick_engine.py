@@ -108,7 +108,7 @@ class HomeLayoutTests(TestCase):
 
     def test_banner_still_on_other_pages(self):
         html = self.client.get(reverse("results")).content.decode()
-        self.assertIn("aff-frame--banner", html)
+        self.assertIn("aff-strip", html)  # compact sponsor strip, below the results
 
 
 class PickReportPageTests(TestCase):

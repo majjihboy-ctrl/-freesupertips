@@ -56,7 +56,6 @@
 
 {% endif %}
 
-{% include "predictions/_affiliate.html" with variant="mozzart-top" %}
 
 {% if multibets %}
 {% if multibets|length > 1 %}
@@ -101,6 +100,8 @@
 
     {% if mb.price.basis == 'market' %}
     <p class="mb-worth">{% if mb.price.edge is not None and mb.price.edge >= 0 %}At the bookmaker price this slip has an estimated edge of +{{ mb.price.edge|floatformat:0 }}%.{% else %}At the bookmaker price this slip has no edge ({{ mb.price.edge|floatformat:0 }}%): the margin outweighs the model.{% endif %}</p>
+    {% elif mb.price.worth_odds and not mb.price.reachable %}
+    <p class="mb-worth mb-worth--no">No value at today's prices: the bookmaker legs already price this slip at about <strong>{{ mb.price.estimated_odds|floatformat:2 }}</strong>, below the <strong>{{ mb.price.worth_odds|floatformat:2 }}</strong> it would need. Treat it as a probability pick, not a value bet.</p>
     {% elif mb.price.worth_odds %}
     <p class="mb-worth">Play it only if your bookmaker pays <strong>{{ mb.price.worth_odds|floatformat:2 }}</strong> or better ({{ worth_margin_pct }}% over the fair price). Below that, the bookmaker's margin beats the model.</p>
     {% endif %}
@@ -111,7 +112,7 @@
         {% for leg in mb.legs %}
         <div class="betslip-leg"{% if is_admin %} data-leg-id="{{ leg.id }}" data-final="{{ leg.state }}"{% endif %}>
             <div class="betslip-leg-info">
-                <span class="betslip-leg-time">{{ leg.match.kickoff|date:"D H:i" }}</span>
+                <span class="betslip-leg-time">{{ leg.match.kickoff|date:"D H:i" }} · {{ leg.match.league.name }}{% if leg.match.league.is_womens %} <span class="mp-women-tag">Women</span>{% endif %}</span>
                 <span class="betslip-leg-match">{{ leg.match.home_team }} vs {{ leg.match.away_team }}{% if is_admin %}{% if leg.score %} <strong class="result-score">{{ leg.score }}</strong>{% endif %}<span class="mb-live-score" hidden></span>{% endif %}</span>
             </div>
             <div class="betslip-leg-pick">
@@ -136,7 +137,7 @@
         {% if mb.source == "reconstructed" %}<p class="betslip-legal">Rebuilt after the games from the day’s pre-match model data with the same rules; not necessarily the exact multibets shown that day.</p>{% endif %}
         {% else %}
         <div class="betslip-actions">
-            <button type="button" class="btn-copy-selections" data-text="{{ active_tab_label }} Multibet #{{ mb.number }}&#10;&#10;{% for leg in mb.legs %}{{ leg.match.home_team }} vs {{ leg.match.away_team }} — {{ leg.label }} ({{ leg.probability|floatformat:0 }}%){% if not forloop.last %}&#10;{% endif %}{% endfor %}&#10;&#10;{% if mb.price.basis == 'market' %}Market odds{% else %}Fair odds{% endif %}: {{ mb.price.headline|floatformat:2 }} · ~{{ mb.combined_probability|floatformat:'-1' }}% model prob{% if mb.price.basis != 'market' and mb.price.worth_odds %} · play at {{ mb.price.worth_odds|floatformat:2 }}+{% endif %}&#10;&#10;From MatchPro">
+            <button type="button" class="btn-copy-selections" data-text="{{ active_tab_label }} Multibet #{{ mb.number }}&#10;&#10;{% for leg in mb.legs %}{{ leg.match.home_team }} vs {{ leg.match.away_team }} — {{ leg.label }} ({{ leg.probability|floatformat:0 }}%){% if not forloop.last %}&#10;{% endif %}{% endfor %}&#10;&#10;{% if mb.price.basis == 'market' %}Market odds{% else %}Fair odds{% endif %}: {{ mb.price.headline|floatformat:2 }} · ~{{ mb.combined_probability|floatformat:'-1' }}% model prob{% if mb.price.basis != 'market' and mb.price.worth_odds and mb.price.reachable %} · play at {{ mb.price.worth_odds|floatformat:2 }}+{% endif %}&#10;&#10;From MatchPro">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                 <span>Copy selections</span>
             </button>
@@ -166,6 +167,8 @@
     {{ multibets|length }} {{ active_tab_label }} slip{{ multibets|length|pluralize }} today. A slip is published only when legs of {{ min_conf|floatformat:0 }}%+ model probability can reach the model price this tab promises, so the number varies by day.
 </p>
 {% endif %}
+
+{% include "predictions/_affiliate.html" with variant="strip" %}
 
 <p class="disclaimer" style="margin-top:1.25rem;">
     Probabilities are calibrated against our own graded history, not taken from bookmakers. The fair price is 100 ÷ the combined probability; a bookmaker's price must beat it by more than their margin before a slip is worth playing. Legs are multiplied as if independent, so the real chance is usually a little lower. Every accumulator is higher risk than a single. {% if is_admin %}A multibet is marked lost as soon as one leg loses; corner legs are graded from the match’s reported corner count, and show as unverified until the API reports it.{% endif %} 18+ Gamble responsibly.

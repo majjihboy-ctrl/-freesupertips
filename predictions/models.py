@@ -81,6 +81,16 @@ class League(models.Model):
     def __str__(self):
         return f"{self.name} ({self.country})"
 
+    # Women's competitions reuse the club names of the men's sides ("FC Bayern
+    # München"), so fixtures from these leagues are labelled on screen.
+    WOMENS_MARKERS = ("women", "frauen", "féminine", "feminine", "femenina", "femminile",
+                      "wsl", "liga f", "damallsvenskan", "toppserien", "kvinde", "nwsl", "w-league")
+
+    @property
+    def is_womens(self):
+        name = (self.name or "").lower()
+        return any(marker in name for marker in self.WOMENS_MARKERS)
+
 
 class Team(models.Model):
     name = models.CharField(max_length=100)

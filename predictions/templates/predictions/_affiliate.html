@@ -2,7 +2,21 @@
 {# Mozzart static Multibonus banners #}
 {% load static predictions_extras %}
 
-{% if variant == "mozzart" or variant == "mozzart-top" %}
+{% if variant == "strip" %}
+{# Compact sponsor strip: sits below the content, never between the record and the reader #}
+<aside class="aff-strip" aria-label="Sponsored">
+    <a href="https://record.mozzartaffiliates.com/_tmfJx4j5s0VPLtADCBD7VGNd7ZgqdRLk/1/"
+       target="_blank" rel="nofollow sponsored noopener" class="aff-strip__link">
+        <picture>
+            <source srcset="{% static 'predictions/mozzart-multibonus.webp' %}" type="image/webp">
+            <img src="{% static 'predictions/mozzart-multibonus.png' %}" alt="" width="96" height="53" loading="lazy" class="aff-strip__img">
+        </picture>
+        <span class="aff-strip__text"><span class="aff-strip__tag">Ad</span><strong>Mozzart Multibonus</strong><span>Up to 1,000% extra on multibets · 18+ · T&amp;Cs apply</span></span>
+        <span class="aff-strip__cta">Claim <span aria-hidden="true">→</span></span>
+    </a>
+</aside>
+
+{% elif variant == "mozzart" or variant == "mozzart-top" %}
 {# Mozzart Multibonus 1,000% static banner #}
 <div class="aff-frame aff-frame--banner aff-pop">
     <div class="aff-frame__glow"></div>

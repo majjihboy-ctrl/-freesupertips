@@ -14,7 +14,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from .market_data import market_odds_for_leg
-from .market_picks import extract_family_selections, extract_market_candidates
+from .market_picks import extract_family_selections, extract_market_candidates, is_credible_price
 from .models import Multibet, MultibetLeg, Prediction
 from .multibets import assemble_multibets, assemble_targeted
 from .multibet_tiers import TIERS, assemble_tier, WORTH_PLAYING_MARGIN
@@ -216,6 +216,8 @@ def _build_tier(tab, qs):
                 "kickoff": match.kickoff,
             }
             price = market_odds_for_leg(match.market_odds, mtype, label)
+            if price and not is_credible_price(prob, price):
+                continue  # model and market disagree too much: likely bad data, keep it off slips
             if price:
                 option["odds"], option["odds_source"] = price, "market"
             options.append(option)
@@ -270,6 +272,8 @@ def build_multibets(market_type=None, day=None, upcoming_only=True, tab=None):
             # selection (1X2, goals lines, BTTS); otherwise the model-implied
             # price is used by assemble_multibets.
             market_price = market_odds_for_leg(prediction.match.market_odds, mtype, label)
+            if market_price and not is_credible_price(prob, market_price):
+                continue  # likely bad data, keep it off slips
             if market_price:
                 option["odds"] = market_price
                 option["odds_source"] = "market"
@@ -414,20 +418,36 @@ def risk_profile(probability, n_legs):
 
 
 def price_info(legs, combined_probability):
-    """Fair price, the price worth playing at, and the real edge when every leg
-    has a bookmaker price. Odds-free by default: the fair price is 100 / p."""
+    """Fair price, the price worth playing at, and what the bookmakers are
+    likely to pay. Odds-free by default: the fair price is 100 / p.
+
+    `estimated` multiplies the bookmaker price where one is known and the
+    model price elsewhere. When it is already below the worth-playing price,
+    `reachable` is False: telling people to "play at 1.59+" when the known
+    legs alone price the slip at 1.30 is advice nobody can follow.
+    An edge is only claimed when every leg has a credible bookmaker price."""
     p = float(combined_probability or 0)
     fair = round(100.0 / p, 2) if p > 0 else None
-    all_market = bool(legs) and all(leg["odds_source"] == "market" for leg in legs)
-    info = {"fair_odds": fair,
-            "worth_odds": round(fair * WORTH_PLAYING_MARGIN, 2) if fair else None,
-            "basis": "market" if all_market else "fair", "edge": None, "headline": fair}
-    if all_market and p > 0:
-        price = 1.0
+    worth = round(fair * WORTH_PLAYING_MARGIN, 2) if fair else None
+    credible = all(
+        is_credible_price(leg.get("probability"), leg["odds"])
+        for leg in legs if leg["odds_source"] == "market"
+    )
+    all_market = bool(legs) and all(leg["odds_source"] == "market" for leg in legs) and credible
+    any_market = any(leg["odds_source"] == "market" for leg in legs)
+    estimated = None
+    if legs and any_market and credible:
+        estimated = 1.0
         for leg in legs:
-            price *= float(leg["odds"])
-        info["edge"] = round((p / 100.0) * price * 100.0 - 100.0, 1)
-        info["headline"] = round(price, 2)
+            estimated *= float(leg["odds"])
+        estimated = round(estimated, 2)
+    info = {"fair_odds": fair, "worth_odds": worth,
+            "basis": "market" if all_market else "fair", "edge": None, "headline": fair,
+            "estimated_odds": estimated,
+            "reachable": not (estimated and worth and estimated < worth)}
+    if all_market and p > 0:
+        info["edge"] = round((p / 100.0) * estimated * 100.0 - 100.0, 1)
+        info["headline"] = estimated
     return info
 
 
@@ -456,7 +476,8 @@ def present(rows):
                 # Model probability minus what the market price implies;
                 # only meaningful for real market prices.
                 "edge": round(leg.probability - 100.0 / float(leg.odds), 1)
-                        if leg.odds_source == "market" and float(leg.odds) > 1 else None,
+                        if leg.odds_source == "market" and float(leg.odds) > 1
+                        and is_credible_price(leg.probability, leg.odds) else None,
                 "state": state,
                 "score": f"{m.home_score}–{m.away_score}"
                          if m.status == "finished" and m.home_score is not None else "",

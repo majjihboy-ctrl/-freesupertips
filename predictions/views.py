@@ -26,7 +26,7 @@ from datetime import datetime, timedelta
 from django_ratelimit.decorators import ratelimit
 
 from .models import Prediction, Profile, Match, VIPCode
-from .market_picks import extract_market_candidates, edge_percent, VALUE_MIN_EDGE
+from .market_picks import extract_market_candidates, edge_percent, is_credible_price, VALUE_MIN_EDGE
 from .market_data import market_odds_for_leg
 from .league_order import league_sort_key, league_priority, TICKER_MAX_PRIORITY
 from .templatetags.predictions_extras import assign_codes
@@ -442,6 +442,9 @@ def _annotate_fixture(f, now):
     fair = round(100 / conf, 2) if conf else None
     price = market_odds_for_leg(match.market_odds, mtype, label) if mtype else None
     edge = edge_percent(conf, price)
+    if not is_credible_price(conf, price):
+        # Model and bookmakers disagree too much to trust the price: show neither.
+        price, edge = None, None
     state = _tip_state(match, now)
     f.update({
         "label": label, "conf": conf, "market_type": mtype, "fair_odds": fair,
@@ -802,6 +805,8 @@ def _render_match(request, match, tip_type):
         market_odds = _fetch_consensus_odds(match.external_id, mkt, outcome)
         # Expected edge in percent: model probability x bookmaker price - 1.
         value_edge = edge_percent(primary.confidence, market_odds)
+        if not is_credible_price(primary.confidence, market_odds):
+            market_odds, value_edge = None, None
 
     return render(request, "predictions/match_tips.html", {
         "match": match,
@@ -863,6 +868,21 @@ def _grade_prediction(prediction, home_score, away_score):
         winner = str(home_team) if home_score > away_score else str(away_team)
         actual = f"Draw No Bet: {winner}"
         return actual, prediction.prediction == actual
+
+    if market_type == "double_chance":
+        # Without this branch double chance fell through to the 1X2 check below,
+        # which never matches "Double Chance: X or Draw", so every one was a loss.
+        from . import pick_engine
+        cls = pick_engine.selection_class("double_chance", prediction.prediction, str(home_team), str(away_team))
+        if cls is None:
+            return "—", None
+        if home_score > away_score:
+            actual = "Home Win"
+        elif home_score < away_score:
+            actual = "Away Win"
+        else:
+            actual = "Draw"
+        return actual, pick_engine.grade_class(cls, home_score, away_score)
 
     if market_type == "corners":
         match = prediction.match

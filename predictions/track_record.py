@@ -65,7 +65,7 @@ def _bucket(rows):
 def summary(days=DAYS):
     """The record, computed once and cached. Keys: tips, calls, by_market, days, floor."""
     floor = call_rules.min_confidence()
-    key = f"track_record_v2_{days}_{int(floor)}"
+    key = f"track_record_v3_{days}_{int(floor)}"
     cached = cache.get(key)
     if cached is not None:
         return cached

@@ -299,11 +299,32 @@ def edge_percent(confidence, market_price):
     return round((p / 100.0 * price - 1.0) * 100.0, 1)
 
 
+# When the model and the bookmakers disagree by more than this many percentage
+# points, the price is almost always a feed error (wrong team, wrong market, a
+# women's or youth fixture priced as the senior men's one), not a real edge.
+# Such prices are never advertised as value and never used to build slips.
+MAX_CREDIBLE_GAP = 25.0
+
+
+def is_credible_price(confidence, market_price):
+    """False when the bookmaker price implies a probability more than
+    MAX_CREDIBLE_GAP points away from the model's. True when either is unknown."""
+    p = _f(confidence)
+    try:
+        price = float(market_price)
+    except (TypeError, ValueError):
+        return True
+    if p is None or price <= 1.0:
+        return True
+    return abs(p - 100.0 / price) <= MAX_CREDIBLE_GAP
+
+
 def is_value_pick(confidence, market_price=None, min_edge=VALUE_MIN_EDGE):
-    """True only when a bookmaker price is known AND the expected edge is at
-    least `min_edge` percent. Without a market price there is no value claim."""
+    """True only when a bookmaker price is known, credible, AND the expected
+    edge is at least `min_edge` percent. Without a market price there is no
+    value claim."""
     edge = edge_percent(confidence, market_price)
-    return edge is not None and edge >= min_edge
+    return edge is not None and edge >= min_edge and is_credible_price(confidence, market_price)
 
 
 def map_pick_to_odds_query(market_type, prediction_label, home_name, away_name):
