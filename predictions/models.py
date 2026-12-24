@@ -219,6 +219,10 @@ class Prediction(models.Model):
     # still running while a new one migrates can keep inserting rows.
     withheld = models.BooleanField(default=False, db_default=False, db_index=True)
     withheld_reason = models.CharField(max_length=60, blank=True, default="", db_default="")
+    # When the match-day decision was made (pick_holds): from then on the tip
+    # is neither hidden, released nor rewritten. Nullable, so an older release
+    # can keep inserting rows while a new one migrates.
+    locked_at = models.DateTimeField(null=True, blank=True)
     # Already added to the permanent CalibrationCell totals.
     calibrated = models.BooleanField(default=False, db_default=False, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)

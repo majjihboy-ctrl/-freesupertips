@@ -13,11 +13,15 @@ yet, or a price that can't be trusted:
   disagree  the model's chance is DISAGREE_PTS points above the market's
             margin-free chance (the forecast is stale or the market knows more)
 
-A held tip is hidden everywhere and not counted in the record. The decision
-is re-made on every odds sweep up to kickoff (a recovered price brings the
-tip back) and frozen from kickoff on, so nothing is decided with hindsight.
-Set TIP_HOLDS=False to switch the whole thing off.
+A held tip is hidden everywhere and not counted in the record. Before match
+day the decision is re-made on every odds sweep. On match day (local time)
+the day's list is decided once and then locked, so a visitor who comes back
+sees the same matches and picks: nothing is hidden or released after that, the
+import no longer rewrites the pick, and a tip that first shows up later the
+same day is held as "late". Set TIP_HOLDS=False to switch the price checks off.
 """
+from datetime import timedelta
+
 from django.conf import settings
 from django.utils import timezone
 
@@ -63,25 +67,49 @@ def hold_reasons(p):
     return reasons
 
 
-def evaluate_holds(match_ids=None):
-    """Re-decide every upcoming tip. Returns (held, published) counts."""
+def is_locked(p, match=None):
+    """True once this tip's match-day decision has been made. A match moved to
+    another date is decided again on its new day."""
+    match = match or p.match
+    return bool(p.locked_at) and timezone.localdate(p.locked_at) == timezone.localdate(match.kickoff)
+
+
+def evaluate_holds():
+    """Decide every upcoming tip that is not locked yet. Returns (held,
+    published) counts over all upcoming tips."""
     enabled = getattr(settings, "TIP_HOLDS", True)
-    qs = (Prediction.all_objects
-          .filter(source="bzzoiro", match__kickoff__gt=timezone.now())
-          .select_related("match__home_team", "match__away_team"))
-    if match_ids is not None:
-        qs = qs.filter(match_id__in=list(match_ids))
-    changed, held, published = [], 0, 0
+    now = timezone.now()
+    today = timezone.localdate(now)
+    qs = list(Prediction.all_objects
+              .filter(source="bzzoiro", match__kickoff__gt=now)
+              .select_related("match__home_team", "match__away_team"))
+    day_start = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
+    list_is_set = Prediction.all_objects.filter(
+        source="bzzoiro", locked_at__gte=day_start,
+        match__kickoff__gte=day_start, match__kickoff__lt=day_start + timedelta(days=1),
+    ).exists()
+
+    changed, visibility_changed, held, published = [], False, 0, 0
     for p in qs:
-        reasons = hold_reasons(p) if enabled else []
-        withheld, reason = bool(reasons), ",".join(reasons)
-        held += withheld
-        published += not withheld
-        if (p.withheld, p.withheld_reason) != (withheld, reason):
-            p.withheld, p.withheld_reason = withheld, reason
-            changed.append(p)
+        if not is_locked(p):
+            match_day = timezone.localdate(p.match.kickoff) == today
+            if match_day and list_is_set:
+                reasons = ["late"]
+            else:
+                reasons = hold_reasons(p) if enabled else []
+            withheld, reason = bool(reasons), ",".join(reasons)
+            differs = (p.withheld, p.withheld_reason) != (withheld, reason)
+            if differs or match_day:
+                visibility_changed = visibility_changed or p.withheld != withheld
+                p.withheld, p.withheld_reason = withheld, reason
+                if match_day:
+                    p.locked_at = now
+                changed.append(p)
+        held += p.withheld
+        published += not p.withheld
     if changed:
-        Prediction.all_objects.bulk_update(changed, ["withheld", "withheld_reason"])
+        Prediction.all_objects.bulk_update(changed, ["withheld", "withheld_reason", "locked_at"])
+    if visibility_changed:
         _clear_page_caches()
     return held, published
 

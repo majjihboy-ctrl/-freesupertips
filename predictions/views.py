@@ -392,7 +392,7 @@ def home(request):
             match__status="scheduled",
         )
         .select_related("match", "match__league", "match__home_team", "match__away_team")
-        .order_by("-confidence")
+        .order_by("-confidence", "match__kickoff", "pk")  # fixed order on ties
         .first()
     )
 
@@ -652,7 +652,7 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
                     to_attr="matching_tips",
                 )
             )
-            .order_by("kickoff")
+            .order_by("kickoff", "pk")
         )
 
         fixtures = []

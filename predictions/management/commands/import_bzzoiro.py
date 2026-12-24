@@ -10,6 +10,7 @@ from django.utils.dateparse import parse_datetime
 
 from predictions.models import League, Team, Match, Prediction
 from predictions import pick_engine
+from predictions.pick_holds import is_locked
 
 logger = logging.getLogger(__name__)
 
@@ -333,9 +334,11 @@ class Command(BaseCommand):
             match = match_by_event_id[eid]
             if not match.id:
                 continue
-            # A published pick is never rewritten once the match has kicked off,
-            # so the public record cannot be altered after the fact.
-            if existing_predictions.get(match.id) and match.kickoff <= now_ts:
+            # A pick is never rewritten once it is locked for match day or the
+            # match has kicked off, so visitors keep seeing the same pick and the
+            # public record cannot be altered after the fact.
+            existing = existing_predictions.get(match.id)
+            if existing and (match.kickoff <= now_ts or is_locked(existing, match)):
                 continue
 
             best = pick_engine.choose_pick(
@@ -357,7 +360,6 @@ class Command(BaseCommand):
             # Accumulator feature, not a tier of individual picks.
             tip_type = "free"
 
-            existing = existing_predictions.get(match.id)
             if existing:
                 existing.tip_type = tip_type
                 existing.prediction = prediction_text

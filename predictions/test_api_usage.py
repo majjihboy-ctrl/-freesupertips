@@ -8,6 +8,7 @@ from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
+from predictions.test_utils import freeze_clock
 from predictions import bzz_api, live_service, pick_backtest, pick_holds
 from predictions import market_data as md
 from predictions import pick_engine as pe
@@ -183,6 +184,10 @@ class SweepTests(_Data):
 
 
 class HoldTests(_Data):
+    def setUp(self):
+        super().setUp()
+        freeze_clock(self)
+
     def blob(self, over=1.9, under=1.9, books=12, opening=None):
         return {"odds": {"over_25_goals": over, "under_25_goals": under},
                 "books": {"over_25_goals": books}, "open": {"over_25_goals": opening or over}}
@@ -202,7 +207,7 @@ class HoldTests(_Data):
         self.assertIn("disagree", pick_holds.hold_reasons(disagree))
 
     def test_held_tip_hidden_everywhere_and_released_when_price_recovers(self):
-        m = self.match(5, market_odds=self.blob(1.9, 1.9))
+        m = self.match(30, market_odds=self.blob(1.9, 1.9))   # before match day
         p = self.pick(m, confidence=80)
         self.assertEqual(pick_holds.evaluate_holds(), (1, 0))
         self.assertFalse(Prediction.objects.filter(pk=p.pk).exists())
@@ -213,6 +218,37 @@ class HoldTests(_Data):
         m.save()
         self.assertEqual(pick_holds.evaluate_holds(), (0, 1))
         self.assertTrue(Prediction.objects.filter(pk=p.pk).exists())
+
+    def test_published_tip_stays_on_match_day_when_price_moves(self):
+        m = self.match(5, market_odds=self.blob(1.3, 3.6))
+        p = self.pick(m, confidence=80)
+        self.assertEqual(pick_holds.evaluate_holds(), (0, 1))
+        m.market_odds = self.blob(1.9, 1.9)   # would now be held as "disagree"
+        m.save()
+        self.assertEqual(pick_holds.evaluate_holds(), (0, 1))
+        self.assertTrue(Prediction.objects.filter(pk=p.pk).exists())
+
+    def test_held_tip_is_not_released_on_match_day(self):
+        m = self.match(5, market_odds=self.blob(1.9, 1.9))
+        p = self.pick(m, confidence=80)
+        self.assertEqual(pick_holds.evaluate_holds(), (1, 0))
+        m.market_odds = self.blob(1.3, 3.6)
+        m.save()
+        self.assertEqual(pick_holds.evaluate_holds(), (1, 0))
+        self.assertFalse(Prediction.objects.filter(pk=p.pk).exists())
+
+    def test_no_new_match_once_todays_list_is_set(self):
+        self.pick(self.match(5), confidence=66)
+        pick_holds.evaluate_holds()
+        late = self.pick(self.match(6), confidence=66)
+        self.assertEqual(pick_holds.evaluate_holds(), (1, 1))
+        self.assertEqual(Prediction.all_objects.get(pk=late.pk).withheld_reason, "late")
+
+    def test_list_is_decided_again_each_day(self):
+        m = self.match(30, market_odds=self.blob(1.3, 3.6))
+        p = self.pick(m, confidence=80)
+        pick_holds.evaluate_holds()
+        self.assertIsNone(Prediction.all_objects.get(pk=p.pk).locked_at)
 
     def test_decision_frozen_after_kickoff(self):
         m = self.match(-1, market_odds=self.blob(1.9, 1.9))
