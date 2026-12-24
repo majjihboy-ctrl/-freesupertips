@@ -4,7 +4,7 @@
 {% block title %}{{ match }} — MatchPro{% endblock %}
 {% block meta_desc %}{{ tip_type|capfirst }} tips for {{ match }} — MatchPro.{% endblock %}
 {% block og_title %}{{ match }} — MatchPro{% endblock %}
-{% block og_desc %}{{ predictions|length }} tip{{ predictions|length|pluralize }} for {{ match }} — MatchPro{% endblock %}
+{% block og_desc %}{{ fixture.tips|length }} tip{{ fixture.tips|length|pluralize }} for {{ match }} — MatchPro{% endblock %}
 
 {% block schema %}
 <script type="application/ld+json">
@@ -22,191 +22,51 @@
 {% endblock %}
 
 {% block content %}
-<div class="tip-detail-layout">
-    <div class="detail-panel">
-        <div class="panel-header">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
-                <h1>{{ match.home_team }} vs {{ match.away_team }}</h1>
-                <div style="display:flex;gap:0.4rem;align-items:center;">
-                    {% if match.is_local_derby %}
-                        <span class="prediction-tag tag-amber" style="font-size:0.7rem;">Derby</span>
-                    {% endif %}
-                    {% if tip_type == 'vip' %}
-                        <span class="badge-vip">VIP</span>
-                    {% endif %}
-                </div>
-            </div>
-            {% if match.round_label %}
-            <div style="font-size:0.78rem;color:var(--text-faint);margin-top:0.2rem;">{{ match.round_label }}</div>
-            {% endif %}
-        </div>
-
-        <div class="panel-body">
-            <div class="detail-meta">
-                <span>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <rect x="3" y="4" width="18" height="18" rx="2"/>
-                        <path d="M16 2v4M8 2v4M3 10h18"/>
-                    </svg>
-                    {{ match.kickoff|date:"F d, Y — H:i" }}
-                </span>
-
-                <span>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M6 3h12v5a6 6 0 0 1-12 0z"/>
-                        <path d="M6 5H3v2a3 3 0 0 0 3 3M18 5h3v2a3 3 0 0 1-3 3M9 15v3M15 15v3M7 21h10"/>
-                    </svg>
-                    {{ match.league.name }}
-                </span>
-
-                <span>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M4 8l3.2 3L12 5l4.8 6L20 8l-1.6 9H5.6L4 8z"/>
-                    </svg>
-                    {{ predictions|length }} tip{{ predictions|length|pluralize }}
-                </span>
-            </div>
-
-            {% if match.head_to_head or match.weather %}
-            <div class="insight-panel">
-                {% if match.head_to_head %}
-                <div class="h2h-block">
-                    <div class="insight-label">Head-to-Head — Last {{ match.head_to_head.total_matches }} Meetings</div>
-                    <div class="h2h-bar">
-                        <div class="h2h-seg h2h-home" style="flex:{{ match.head_to_head.home_wins|default:0 }};" title="{{ match.home_team }} wins"></div>
-                        <div class="h2h-seg h2h-draw" style="flex:{{ match.head_to_head.draws|default:0 }};" title="Draws"></div>
-                        <div class="h2h-seg h2h-away" style="flex:{{ match.head_to_head.away_wins|default:0 }};" title="{{ match.away_team }} wins"></div>
-                    </div>
-                    <div class="h2h-legend">
-                        <span><span class="dot dot-home"></span>{{ match.home_team.short_name }} {{ match.head_to_head.home_wins }}</span>
-                        <span><span class="dot dot-draw"></span>Draws {{ match.head_to_head.draws }}</span>
-                        <span><span class="dot dot-away"></span>{{ match.away_team.short_name }} {{ match.head_to_head.away_wins }}</span>
-                    </div>
-                    {% if match.head_to_head.avg_total_goals %}
-                    <div class="insight-subnote">Avg. {{ match.head_to_head.avg_total_goals|floatformat:1 }} goals/game in this fixture historically</div>
-                    {% endif %}
-                </div>
-                {% endif %}
-                {% if match.weather and match.weather.description %}
-                <div class="weather-block">
-                    <div class="insight-label">Conditions at Kickoff</div>
-                    <div class="weather-line">
-                        {{ match.weather.description|capfirst }}
-                        {% if match.weather.temperature_c %} · {{ match.weather.temperature_c|floatformat:0 }}°C{% endif %}
-                        {% if match.weather.wind_speed %} · wind {{ match.weather.wind_speed|floatformat:0 }} km/h{% endif %}
-                    </div>
-                </div>
-                {% endif %}
-            </div>
-            {% endif %}
-
-            {% if predictions %}
-            {% with prediction=predictions.0 %}
-            <div class="primary-pick-card">
-                <div class="primary-pick-label">Primary Pick</div>
-                <div class="primary-pick-value">{{ prediction.prediction }}</div>
-                <div class="primary-pick-meta">
-                    <div style="flex:1;">
-                        <div style="font-size:0.72rem;color:var(--text-faint);margin-bottom:0.25rem;">
-                            Confidence {% if prediction.confidence %}{{ prediction.confidence }}%{% else %}—{% endif %}
-                        </div>
-                        <div class="primary-conf-bar">
-                            <div class="primary-conf-fill" style="width:{% if prediction.confidence %}{{ prediction.confidence }}{% else %}0{% endif %}%;"></div>
-                        </div>
-                    </div>
-                    <div class="primary-odds" title="Price implied by the model's probability. Bookmaker odds differ.">Fair odds {{ prediction.odds|odds2 }}</div>
-                </div>
-                {% if model_odds or market_odds %}
-                <div class="model-vs-market">
-                    {% if model_odds %}<span>Model fair <strong>{{ model_odds }}</strong></span>{% endif %}
-                    {% if market_odds %}<span>Market <strong>{{ market_odds }}</strong></span>{% endif %}
-                    {% if is_value %}
-                    <span class="value-badge" title="Win probability × market odds gives this expected edge">Value +{{ value_edge|floatformat:0 }}%</span>
-                    {% endif %}
-                </div>
-                {% endif %}
-            </div>
-            {% endwith %}
-
-            {# Full probability board from API markets JSON #}
-            {% if market_board %}
-            <div class="market-board">
-                <div class="market-board-title">All Markets</div>
-                {% for group in market_board %}
-                <div class="market-group">
-                    <div class="market-group-label">{{ group.group }}</div>
-                    {% for row in group.rows %}
-                    <div class="market-row">
-                        <span class="market-row-label">{{ row.label }}</span>
-                        {% if row.text %}
-                        <span class="market-row-text">{{ row.text }}</span>
-                        {% else %}
-                        <div class="market-row-bar-wrap">
-                            <div class="market-row-bar" style="width:{{ row.bar }}%;"></div>
-                        </div>
-                        <span class="market-row-pct">{{ row.pct }}%</span>
-                        {% endif %}
-                    </div>
-                    {% endfor %}
-                </div>
-                {% endfor %}
-            </div>
-            {% endif %}
-
-            {% if predictions|length > 1 %}
-            <div style="font-size:0.78rem;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:0.04em;margin:1rem 0 0.5rem;">Other Picks</div>
-            {% for prediction in predictions %}
-            {% if not forloop.first %}
-            <div class="leg-row">
-                <div class="leg-info">
-                    <span class="fx-chip {% if prediction.tip_type == 'vip' %}fx-chip-vip{% endif %}">{{ prediction.prediction }}</span>
-                </div>
-                <div class="leg-odds">
-                    <span class="fx-odds-value">@ {{ prediction.odds|odds2 }}</span>
-                    {% if prediction.confidence %}
-                    <div class="confidence-note">{{ prediction.confidence }}%</div>
-                    {% endif %}
-                </div>
-            </div>
-            {% endif %}
-            {% endfor %}
-            {% endif %}
-            {% else %}
-            <p class="empty-cell">No predictions are available for this match.</p>
-            {% endif %}
-
-            <div style="margin-top:1rem;padding-top:1rem;border-top:1px solid var(--border);">
-                <button
-                    type="button"
-                    onclick="copyTip()"
-                    class="btn btn-outline"
-                    style="font-size:0.85rem;"
-                >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:2px;">
-                        <rect x="8" y="4" width="12" height="16" rx="1.5"/>
-                        <path d="M8 8H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3"/>
-                    </svg>
-                    Copy Tips
-                </button>
-
-                <span
-                    id="copy-feedback"
-                    style="font-size:0.8rem;color:var(--green);margin-left:0.5rem;opacity:0;transition:opacity 0.3s;"
-                    aria-live="polite"
-                >
-                    Copied!
-                </span>
-            </div>
-        </div>
+<div class="mx">
+<section class="mx-card mx-head" data-tip="{{ match.id }}|{{ fixture.label }}" data-state="{{ fixture.state }}">
+    <p class="mx-league">{{ match.league.name }}{% if match.league.is_womens %} <b class="mp-women-tag">Women</b>{% endif %}{% if match.round_label %} · {{ match.round_label }}{% endif %}{% if match.is_local_derby %} · Derby{% endif %}</p>
+    <h1 class="mp-sr">{{ match.home_team }} vs {{ match.away_team }}</h1>
+    <div class="mx-teams" aria-hidden="true">
+        <span class="mx-team">{% include "predictions/_crest.html" with team=match.home_team %}<strong>{{ match.home_team }}</strong></span>
+        <span class="mx-mid">{% if match.home_score is not None and fixture.state != "open" %}<strong class="tabular-nums">{{ match.home_score }}–{{ match.away_score }}</strong>{% else %}<strong class="tabular-nums">{{ match.kickoff|date:"H:i" }}</strong>{% endif %}<span>{{ match.kickoff|date:"D j M" }}</span></span>
+        <span class="mx-team">{% include "predictions/_crest.html" with team=match.away_team %}<strong>{{ match.away_team }}</strong></span>
     </div>
+    {% if fixture.state != "open" %}<p class="mx-status"><span class="mp-row-status" data-live-status>{% if fixture.state == "live" and match.home_score is not None %}LIVE {{ match.home_score }}–{{ match.away_score }}{% elif fixture.state == "finished" %}Full time{% else %}{{ fixture.state|title }}{% endif %}</span></p>{% endif %}
+</section>
+
+<section class="mx-card">
+    <h2 class="mx-title">Tips{% if fixture.is_value %} <span class="mp-value-badge">+Value</span>{% endif %}</h2>
+    <div class="mx-tips">{% include "predictions/_tip_lines.html" %}</div>
+    <div class="mx-actions">{% if fixture.can_bet %}<a class="mx-bet" href="{% aff_url 'mozzart' %}" target="_blank" rel="nofollow sponsored noopener">Bet on Mozzart</a>{% endif %}<button type="button" class="mx-copy" onclick="copyTip()">Copy tips</button></div>
+    <span id="copy-feedback" class="mx-copied" aria-live="polite"></span>
+</section>
+
+{% if board.result %}<section class="mx-card">
+    <h2 class="mx-title">Match result</h2>
+    <div class="mx-result">{% for row in board.result %}<div class="mx-out{% if row.best %} is-best{% endif %}"><strong class="tabular-nums">{{ row.pct }}%</strong><span>{{ row.label }}</span></div>{% endfor %}</div>
+    <div class="mx-split" aria-hidden="true">{% for row in board.result %}<i class="{% if row.best %}is-best{% endif %}" style="flex:{{ row.pct }}"></i>{% endfor %}</div>
+</section>{% endif %}
+
+{% for group in board.groups %}<section class="mx-card">
+    <h2 class="mx-title">{{ group.group }}</h2>
+    {% for row in group.rows %}<div class="mx-pair">
+        <div class="mx-pair-top"><span class="{% if row.left_pct >= row.right_pct %}is-best{% endif %}">{{ row.left }} <b class="tabular-nums">{{ row.left_pct }}%</b></span><span class="{% if row.right_pct > row.left_pct %}is-best{% endif %}"><b class="tabular-nums">{{ row.right_pct }}%</b> {{ row.right }}</span></div>
+        <div class="mx-split" aria-hidden="true"><i class="{% if row.left_pct >= row.right_pct %}is-best{% endif %}" style="flex:{{ row.left_pct }}"></i><i class="{% if row.right_pct > row.left_pct %}is-best{% endif %}" style="flex:{{ row.right_pct }}"></i></div>
+    </div>{% endfor %}
+</section>{% endfor %}
+
+{% if match.head_to_head.total_matches %}<section class="mx-card">
+    <h2 class="mx-title">Last {{ match.head_to_head.total_matches }} meetings</h2>
+    <div class="mx-result"><div class="mx-out"><strong class="tabular-nums">{{ match.head_to_head.home_wins|default:0 }}</strong><span>{{ match.home_team }}</span></div><div class="mx-out"><strong class="tabular-nums">{{ match.head_to_head.draws|default:0 }}</strong><span>Draws</span></div><div class="mx-out"><strong class="tabular-nums">{{ match.head_to_head.away_wins|default:0 }}</strong><span>{{ match.away_team }}</span></div></div>
+</section>{% endif %}
 </div>
 
 <script>
 function copyTip() {
     const lines = [
         "{{ match|escapejs }}",
-        {% for prediction in predictions %}
-        "{{ prediction.prediction|escapejs }} @ {{ prediction.odds|odds2|escapejs }}"{% if not forloop.last %},{% endif %}
+        {% for tip in fixture.tips %}
+        "{{ tip.label|pick_label:match|escapejs }}{% if tip.odds %} @ {{ tip.odds|odds2|escapejs }}{% endif %}"{% if not forloop.last %},{% endif %}
         {% endfor %}
     ];
 

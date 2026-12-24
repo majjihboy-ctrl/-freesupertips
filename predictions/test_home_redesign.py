@@ -91,15 +91,17 @@ class HomeRedesignTests(TestCase):
         self.assertNotIn("Bet on Mozzart", html)
         self.assertIn("LIVE 1–2", html)
 
-    def test_top_leagues_first_and_kickoff_order_inside_league(self):
-        late = self._match("e4", self.lg, self._today_at(20), "Spurs", "West Ham")
-        early = self._match("e5", self.lg, self._today_at(15), "Villa", "Wolves")
-        col = self._match("e6", self.lg2, self._today_at(10), "Cali", "Millonarios")
-        for m in (late, early, col):
+    def test_live_then_upcoming_then_finished(self):
+        done = self._match("e4", self.lg, self._today_at(10), "Spurs", "West Ham", status="finished", scores=(1, 0))
+        late = self._match("e5", self.lg, self._today_at(20), "Villa", "Wolves")
+        soon = self._match("e6", self.lg2, self._today_at(16), "Cali", "Millonarios")
+        same = self._match("e7", self.lg, self._today_at(16), "Leeds", "Hull")
+        live = self._match("e8", self.lg2, self.now - timedelta(minutes=30), "Pasto", "Junior", status="live", scores=(0, 0))
+        for m in (done, late, soon, same, live):
             self._pred(m, "Home Win", "match_result", 70)
         html = self.client.get(reverse("home")).content.decode()
-        html = html[html.index('<div class="mp-match-list">'):]  # skip the hero and top-picks block
-        order = [html.index(n) for n in ("Villa", "Spurs", "Cali")]
+        html = html[html.index('<div class="mp-match-list">'):]
+        order = [html.index(n) for n in ("Pasto", "Leeds", "Cali", "Villa", "Spurs")]
         self.assertEqual(order, sorted(order))
 
     def test_meta_description_and_branding(self):

@@ -40,15 +40,11 @@ def compatible(classes):
 
 
 def _candidates(markets, home, away, market_odds, stats, league, taken):
-    for market_type, label, raw in pick_engine.pick_selections(markets, home, away):
-        if market_type not in pick_engine.GRADABLE_MARKETS or raw is None:
-            continue
-        cls = pick_engine.selection_class(market_type, label, home, away)
-        if cls is None or cls in taken or pick_engine.xg_conflict(cls, markets):
+    for market_type, label, _raw, prob, cls in pick_engine.calibrated_selections(markets, home, away, stats, league):
+        if cls in taken or pick_engine.xg_conflict(cls, markets):
             continue
         if not compatible(taken + [cls]):
             continue
-        prob = pick_engine.calibrated(raw, cls, stats, league)
         price = price_for_pick(market_odds, market_type, label, home, away)
         if price and not is_credible_price(prob, price):
             continue

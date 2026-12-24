@@ -63,7 +63,7 @@ class AccumulatorViewTests(TestCase):
             # odds-free price: fair odds are 100 / combined probability
             self.assertAlmostEqual(mb["price"]["fair_odds"], 100 / mb["combined_probability"], delta=0.02)
         self.assertContains(response, "Multibet #1")
-        self.assertContains(response, "Bet on 22Bet")
+        self.assertNotContains(response, "22Bet")
         self.assertContains(response, "Bet on Mozzart")
 
     def test_retired_and_unknown_tabs_fall_back_to_banker_for_the_public(self):

@@ -249,16 +249,13 @@ class SeoMetaTests(TestCase):
             self.assertNotIn("bigcatpartners", html, url)
 
 
-class TwentyTwoBetTests(TestCase):
-    def test_22bet_links_are_on_home_accumulator_and_footer(self):
-        for url in ("/", "/accumulator/"):
+class BookmakerLinkTests(TestCase):
+    def test_mozzart_only_no_22bet(self):
+        for url in ("/", "/accumulator/", "/results/", "/how-it-works/"):
             html = self.client.get(url).content.decode()
-            self.assertIn("che.fluxbrox.com/redirect.aspx?pid=194768&amp;bid=1490&amp;lpid=36", html, url)
-            self.assertIn("Mozzart", html, url)
-        footer = self.client.get("/results/").content.decode()
-        self.assertIn("22Bet", footer)
-        self.assertIn("renderImage.aspx?pid=194768&amp;bid=1490", footer)
-        self.assertNotIn("pepeta", footer.lower())
+            self.assertNotIn("fluxbrox", html, url)
+            self.assertNotIn("22bet", html.lower(), url)
+            self.assertIn("record.mozzartaffiliates.com", html, url)
 
 
 class DesignUpgradeTests(TestCase):

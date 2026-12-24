@@ -5,7 +5,7 @@
 {% if variant == "strip" %}
 {# Compact sponsor strip: sits below the content, never between the record and the reader #}
 <aside class="aff-strip" aria-label="Sponsored">
-    <a href="https://record.mozzartaffiliates.com/_tmfJx4j5s0VPLtADCBD7VGNd7ZgqdRLk/1/"
+    <a href="{% aff_url 'mozzart' %}"
        target="_blank" rel="nofollow sponsored noopener" class="aff-strip__link">
         <picture>
             <source srcset="{% static 'predictions/mozzart-multibonus.webp' %}" type="image/webp">
@@ -23,7 +23,7 @@
     <div class="aff-frame__inner">
         <span class="aff-frame__tag">Ad</span>
         <div class="aff-slot">
-            <a href="https://record.mozzartaffiliates.com/_tmfJx4j5s0VPLtADCBD7VGNd7ZgqdRLk/1/"
+            <a href="{% aff_url 'mozzart' %}"
                target="_blank" rel="nofollow sponsored noopener"
                aria-label="Mozzart Multibonus 1000% offer">
                 <picture>
@@ -47,7 +47,7 @@
     <div class="aff-frame__inner">
         <span class="aff-frame__tag">Ad</span>
         <div class="aff-slot">
-            <a href="https://record.mozzartaffiliates.com/_tmfJx4j5s0VPLtADCBD7VGNd7ZgqdRLk/1/"
+            <a href="{% aff_url 'mozzart' %}"
                target="_blank" rel="nofollow sponsored noopener"
                aria-label="Mozzart Multibonus 1000% offer">
                 <picture>
@@ -71,7 +71,7 @@
     <div class="aff-frame__inner">
         <span class="aff-frame__tag">Ad</span>
         <div class="aff-slot">
-            <a href="https://record.mozzartaffiliates.com/_tmfJx4j5s0VPLtADCBD7VGNd7ZgqdRLk/1/"
+            <a href="{% aff_url 'mozzart' %}"
                target="_blank" rel="nofollow sponsored noopener"
                aria-label="Mozzart Multibonus 1000% offer">
                 <picture>
@@ -90,15 +90,9 @@
 
 {% elif variant == "footer" %}
 <div class="aff-footer">
-    <a href="https://record.mozzartaffiliates.com/_tmfJx4j5s0VPLtADCBD7VGNd7ZgqdRLk/1/"
+    <a href="{% aff_url 'mozzart' %}"
        target="_blank" rel="nofollow sponsored noopener">
         Mozzart Multibonus 1,000%
     </a>
-    ·
-    <a href="{% aff_url '22bet' %}"
-       target="_blank" rel="nofollow sponsored noopener">
-        22Bet — claim your welcome offer
-    </a>
-    <img src="{% aff_url '22bet_pixel' %}" alt="" width="1" height="1" style="display:none" loading="lazy">
 </div>
 {% endif %}

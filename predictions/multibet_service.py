@@ -199,13 +199,10 @@ def _build_tier(tab, qs):
         seen_matches.add(prediction.match_id)
         match = prediction.match
         home, away = match.home_team, match.away_team
-        for mtype, label, raw in extract_family_selections(prediction.markets, home, away):
-            if mtype not in pick_engine.GRADABLE_MARKETS or mtype == "double_chance":
+        for mtype, label, _raw, prob, cls in pick_engine.calibrated_selections(
+                prediction.markets, str(home), str(away), stats):
+            if mtype == "double_chance" or cls == "btts:no":
                 continue
-            cls = pick_engine.selection_class(mtype, label, str(home), str(away))
-            if cls is None:
-                continue
-            prob = pick_engine.calibrated(raw, cls, stats)
             base = pick_engine.everyday_rate(cls, stats)
             option = {
                 "match_id": prediction.match_id, "match": match, "league_id": match.league_id,

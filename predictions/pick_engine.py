@@ -162,6 +162,24 @@ def calibrated(prob, cls, stats, league=None):
     return max(1.0, min(99.0, p * 100.0))
 
 
+def calibrated_selections(markets, home, away, stats, league=None):
+    """[(market_type, label, raw, probability, class)] for every gradable
+    selection. Home, draw and away are calibrated one by one, so on their own
+    they need not add up to 100; they are scaled here so that they do."""
+    rows = []
+    for market_type, label, raw in pick_selections(markets, home, away):
+        cls = selection_class(market_type, label, home, away)
+        if market_type not in GRADABLE_MARKETS or raw is None or cls is None:
+            continue
+        rows.append([market_type, label, raw, calibrated(raw, cls, stats, league), cls])
+    result = [r for r in rows if r[0] == "match_result"]
+    total = sum(r[3] for r in result)
+    if len(result) == 3 and total > 0:
+        for r in result:
+            r[3] = max(1.0, min(99.0, r[3] * 100.0 / total))
+    return [tuple(r) for r in rows]
+
+
 def xg_conflict(cls, markets):
     """True when the model's own expected goals clearly disagree with a
     selection (e.g. "Over 2.5" while the two sides add up to 1.9 xG).
@@ -212,13 +230,7 @@ def choose_pick(markets, home, away, stats=None, min_prob=MIN_PROB, league=None,
     `league` turns on the per-league calibration; `use_xg` skips selections
     the model's own expected goals contradict (see xg_conflict)."""
     best = None
-    for market_type, label, raw in pick_selections(markets, home, away):
-        if market_type not in GRADABLE_MARKETS or raw is None:
-            continue
-        cls = selection_class(market_type, label, home, away)
-        if cls is None:
-            continue
-        prob = calibrated(raw, cls, stats, league)
+    for market_type, label, raw, prob, cls in calibrated_selections(markets, home, away, stats, league):
         base = everyday_rate(cls, stats)
         bits = info_bits(prob, base) if base is not None else 0.0
         cand = {"market_type": market_type, "label": label, "raw": raw, "probability": prob,

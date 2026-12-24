@@ -2,7 +2,6 @@ from urllib.parse import quote
 import re
 import random
 from collections import Counter
-from itertools import groupby
 
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
@@ -27,7 +26,7 @@ from django_ratelimit.decorators import ratelimit
 
 from .models import Prediction, Profile, Match, VIPCode
 from .market_picks import extract_market_candidates, edge_percent, is_credible_price, VALUE_MIN_EDGE
-from . import bigger_odds, pick_engine
+from . import bigger_odds, match_board, pick_engine
 from .market_data import market_odds_for_leg
 from .league_order import league_sort_key, league_priority, TICKER_MAX_PRIORITY
 from .templatetags.predictions_extras import assign_codes
@@ -43,46 +42,6 @@ from .forms import CustomUserCreationForm
 import logging
 
 logger = logging.getLogger(__name__)
-
-
-def _fetch_consensus_odds(event_external_id, market, outcome, timeout=4):
-    """Best-effort consensus decimal odds from Bzzoiro. Returns float or None."""
-    if not event_external_id or not market or not outcome:
-        return None
-    api_key = getattr(settings, "BZZOIRO_API_KEY", "") or ""
-    if not api_key:
-        return None
-    try:
-        import requests
-        resp = requests.get(
-            "https://sports.bzzoiro.com/api/v2/odds/",
-            headers={"Authorization": f"Token {api_key}"},
-            params={
-                "event_id": event_external_id,
-                "market": market,
-                "outcome": outcome,
-                "limit": 5,
-            },
-            timeout=timeout,
-        )
-        if resp.status_code != 200:
-            return None
-        rows = (resp.json() or {}).get("results") or []
-        prices = []
-        for row in rows:
-            price = row.get("decimal_odds")
-            if price is not None:
-                try:
-                    prices.append(float(price))
-                except (TypeError, ValueError):
-                    pass
-        if not prices:
-            return None
-        return round(sum(prices) / len(prices), 2)
-    except Exception:
-        logger.debug("consensus odds fetch failed", exc_info=True)
-        return None
-
 
 
 from django.contrib.auth.views import LoginView, PasswordResetView
@@ -726,13 +685,16 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
         if f["home_code"] == f["away_code"]:                  # cross-league cup tie
             f["away_code"] = f["away_code"][:2] + "2"
 
-    # Top leagues first, then by kick-off time within each league.
-    fixtures.sort(key=lambda f: (league_sort_key(f["match"].league), f["match"].kickoff))
-
-    fixtures_by_league = [
-        {"league": league, "fixtures": list(group)}
-        for league, group in groupby(fixtures, key=lambda f: f["match"].league)
-    ]
+    # What is on now, then what is next, then what is over (latest first).
+    # Games kicking off together are ordered by league.
+    fixtures.sort(key=lambda f: (f["match"].kickoff, league_sort_key(f["match"].league)))
+    playing = [f for f in fixtures if f["state"] in ("live", "started")]
+    playing.sort(key=lambda f: f["state"] != "live")
+    fixture_sections = [s for s in (
+        {"key": "live", "title": "Live", "fixtures": playing},
+        {"key": "open", "title": "Upcoming", "fixtures": [f for f in fixtures if f["state"] == "open"]},
+        {"key": "finished", "title": "Finished", "fixtures": [f for f in reversed(fixtures) if f["state"] == "finished"]},
+    ) if s["fixtures"]]
 
     league_counts = sorted(
         Counter(f["match"].league for f in fixtures).items(),
@@ -741,7 +703,7 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
 
     return {
         "fixtures": fixtures,
-        "fixtures_by_league": fixtures_by_league,
+        "fixture_sections": fixture_sections,
         "tip_type": tip_type,
         "day_tabs": day_tabs,
         "market_tabs": market_tabs,
@@ -846,45 +808,19 @@ def _render_match(request, match, tip_type):
             return render(request, "predictions/no_tip.html", {"match": match})
         raise Http404("No tips for this match.")
 
-    board = []
-    primary = predictions[0] if predictions else None
-    if primary and primary.markets:
-        from .market_picks import board_rows
-        board = board_rows(
-            primary.markets,
-            str(match.home_team),
-            str(match.away_team),
-        )
-
-    # Model vs market comparison for the primary pick
-    market_odds = None
-    model_odds = None
-    value_edge = None
-    if primary:
-        from .market_picks import model_implied_odds, map_pick_to_odds_query
-        model_odds = model_implied_odds(primary.confidence)
-        mkt, outcome = map_pick_to_odds_query(
-            primary.market_type,
-            primary.prediction,
-            str(match.home_team),
-            str(match.away_team),
-        )
-        market_odds = _fetch_consensus_odds(match.external_id, mkt, outcome)
-        # Expected edge in percent: model probability x bookmaker price - 1.
-        value_edge = edge_percent(primary.confidence, market_odds)
-        if not is_credible_price(primary.confidence, market_odds):
-            market_odds, value_edge = None, None
-
+    # The same card the tip lists show, so both pages always carry the same
+    # tips, chances and prices.
+    primary = _best_tip(match, predictions)
+    fixture = _annotate_fixture({"match": match, "top_tip": primary}, timezone.now())
+    board = match_board.build(primary.markets, match.home_team.name, match.away_team.name,
+                              fixture["tips"], pick_engine.load_stats(), match.league_id)
     return render(request, "predictions/match_tips.html", {
         "match": match,
         "predictions": predictions,
+        "fixture": fixture,
         "tip_type": tip_type,
         "is_vip": _vip_status(request),
-        "market_board": board,
-        "model_odds": model_odds,
-        "market_odds": market_odds,
-        "value_edge": value_edge,
-        "is_value": value_edge is not None and value_edge >= VALUE_MIN_EDGE,
+        "board": board,
     })
 
 
