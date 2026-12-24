@@ -5,7 +5,7 @@ from django.core.cache import cache
 from django.test import TestCase
 from django.utils import timezone
 
-from predictions import bigger_odds, pick_holds, track_record
+from predictions import bigger_odds, pick_holds
 from predictions.models import League, Match, Prediction, Team
 
 MARKETS = {
@@ -70,9 +70,3 @@ class CardAndRecordTests(TestCase):
         p.refresh_from_db()
         self.assertEqual(p.big_label, "Draw")
 
-    def test_record_per_level(self):
-        p = self.make(timezone.now() - timedelta(days=1), status="finished", home_score=2, away_score=1)
-        Prediction.all_objects.filter(pk=p.pk).update(
-            big_label="Over 2.5 Goals", big_market_type="over_under", big_confidence=46)
-        levels = {r["key"]: (r["hits"], r["total"]) for r in track_record.summary()["levels"]}
-        self.assertEqual(levels, {"low": (1, 1), "medium": (0, 0), "high": (1, 1)})

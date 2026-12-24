@@ -1,0 +1,19 @@
+{% extends "predictions/base.html" %}
+{% load humanize predictions_extras %}
+{% block title %}Money picks — MatchPro{% endblock %}
+{% block meta_desc %}Football picks chosen for what they pay after Kenyan betting tax.{% endblock %}
+{% block content %}
+<h1 class="page-title">Money picks</h1>
+<div class="mp-days" role="tablist" aria-label="Day">{% for tab in day_tabs %}<a class="mp-day{% if tab.active %} is-active{% endif %}" href="{{ tab.url }}">{{ tab.label }}</a>{% endfor %}</div>
+{% if running %}<section class="mn-run"><span>Your last {{ running.days }} days<small>{{ running.picks }} pick{{ running.picks|pluralize }} settled, KSh {{ stake|intcomma }} each, after tax</small></span><strong class="tabular-nums {% if running.profit < 0 %}is-down{% elif running.profit > 0 %}is-up{% endif %}">{% if running.profit < 0 %}−{% elif running.profit > 0 %}+{% endif %}KSh {{ running.profit|abs_int|intcomma }}</strong></section>{% endif %}
+<div class="mn-list">
+{% for p in picks %}{% with match=p.match %}<article class="mn-card{% if not p.beats_tax %} is-weak{% endif %}">
+    <div class="mn-top"><span class="mp-tip-league">{{ match.league.name }}</span><span class="mn-flag{% if not p.beats_tax %} is-weak{% endif %}">{% if p.beats_tax %}Beats tax{% else %}Below tax line{% endif %}</span></div>
+    <a class="mp-tip-match" href="{{ match.get_absolute_url }}"><span class="mp-tip-teams"><span class="mp-tip-team">{% include "predictions/_crest.html" with team=match.home_team code="" %}<span>{{ match.home_team }}</span></span><span class="mp-tip-team">{% include "predictions/_crest.html" with team=match.away_team code="" %}<span>{{ match.away_team }}</span></span></span><span class="mp-tip-when"><strong class="tabular-nums">{{ match.kickoff|date:"H:i" }}</strong>{% if p.state != "open" %}<span class="mp-row-status">{% if match.home_score is not None %}{% if p.state == "live" %}LIVE{% elif p.state == "finished" %}FT{% endif %} {{ match.home_score }}–{{ match.away_score }}{% else %}{{ match.get_status_display }}{% endif %}</span>{% endif %}</span></a>
+    <div class="mn-pick"><strong>{{ p.label|pick_label:match }}</strong><b class="tabular-nums">{% if not p.real %}~{% endif %}{{ p.odds|odds2 }}</b></div>
+    <dl class="mn-nums"><div><dt>Our chance</dt><dd class="tabular-nums">{{ p.chance }}%</dd></div><div><dt>Needed after tax</dt><dd class="tabular-nums">{{ p.need }}%</dd></div>{% if p.result is not None %}<div><dt>Result</dt><dd class="tabular-nums {% if p.result < 0 %}is-down{% else %}is-up{% endif %}">{% if p.result < 0 %}−{% else %}+{% endif %}{{ p.result|abs_int|intcomma }}</dd></div>{% else %}<div><dt>{{ stake|intcomma }} pays</dt><dd class="tabular-nums">{{ p.back|intcomma }}</dd></div>{% endif %}</dl>
+    {% if p.state == "open" %}<a class="mx-bet" href="{% aff_url 'mozzart' %}" target="_blank" rel="nofollow sponsored noopener">Bet on Mozzart</a>{% endif %}
+</article>{% endwith %}{% empty %}<div class="mp-empty"><strong>No matches to pick from</strong><span>Try another day.</span></div>{% endfor %}
+</div>
+<p class="disclaimer">Amounts are in KSh after 5% on the deposit and 5% on the payout. Check the odds at your bookmaker first: a lower price can put a pick below the tax line. Use the same small stake each time, and never raise it to win back a loss. 18+</p>
+{% endblock %}

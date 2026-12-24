@@ -43,16 +43,7 @@
     </div>
 </div>
 
-{% if is_admin and multibets and not is_today or is_admin and multibets and summary.settled %}
-<div class="mb-summary">
-    <strong>{{ day|date:"D j M" }}{% if is_today %} · so far{% endif %}</strong>
-    <span class="mb-pill won">{{ summary.won }} won</span>
-    <span class="mb-pill lost">{{ summary.lost }} lost</span>
-    {% if summary.pending %}<span class="mb-pill">{{ summary.pending }} pending</span>{% endif %}
-    {% if summary.unverified %}<span class="mb-pill">{{ summary.unverified }} unverified</span>{% endif %}
-    {% if summary.win_rate is not None %}<span class="mb-rate">{{ summary.win_rate }}% of settled multibets won</span>{% endif %}
-</div>
-{% endif %}
+
 
 {% endif %}
 

@@ -350,6 +350,11 @@ AFFILIATE_LINKS = {
 }
 
 
+@register.filter
+def abs_int(value):
+    return abs(int(value))
+
+
 @lru_cache(maxsize=None)
 def _file_version(path):
     try:

@@ -75,26 +75,14 @@ class AdminOnlyResultsTests(TestCase):
         response = self.client.get(reverse("accumulator"))
         self.assertIn("no-cache", response["Cache-Control"])
 
-    def test_results_page_hides_multibet_record_from_non_admins(self):
-        for who in (None, self.user):
-            if who:
-                self.client.force_login(who)
-            response = self.client.get(reverse("results"))
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.context["multibet_record"], [])
-            self.assertNotContains(response, "Multibets — won / lost")
-
     def test_admin_sees_everything(self):
         self.client.force_login(self.staff)
         past = self.client.get(reverse("accumulator"), {"date": self.yesterday.isoformat()})
         self.assertFalse(past.context["is_today"])
         html = past.content.decode()
         self.assertTrue("WON</span>" in html or "LOST</span>" in html)
-        self.assertIn("mb-summary", html)
+        self.assertNotIn("mb-summary", html)   # no won / lost tally, not even for the admin
         self.assertIsNotNone(past.context["summary"])
-        results = self.client.get(reverse("results"))
-        self.assertTrue(results.context["multibet_record"])
-        self.assertContains(results, "Multibets — won / lost")
         today = self.client.get(reverse("accumulator"))
         self.assertContains(today, "data-leg-id")
 

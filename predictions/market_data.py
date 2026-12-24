@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta, timezone as dt_timezone
 
 from django.db.models import Q
+from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
 from .models import Match, Prediction
@@ -424,8 +425,9 @@ def backfill_odds(session, budget_seconds=8, horizon_hours=36, limit=80):
     matches = [
         m for m in Match.objects.filter(
             status="scheduled", kickoff__gt=now, kickoff__lt=now + timedelta(hours=horizon_hours),
-            id__in=Prediction.all_objects.filter(source="bzzoiro").values("match_id"),
-        ).exclude(external_id__isnull=True).order_by("kickoff")[:limit * 3]
+        ).exclude(external_id__isnull=True)
+        .annotate(tipped=Exists(Prediction.all_objects.filter(source="bzzoiro", match_id=OuterRef("pk"))))
+        .order_by("-tipped", "kickoff")[:limit * 3]
         if not ((m.market_odds or {}).get("odds"))
     ][:limit]
     if not matches:

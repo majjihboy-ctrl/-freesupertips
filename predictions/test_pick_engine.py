@@ -105,11 +105,6 @@ class HomeLayoutTests(TestCase):
         self.assertGreater(tips, 0)
         self.assertNotIn("aff-frame", html[:tips])
 
-    def test_banner_still_on_other_pages(self):
-        html = self.client.get(reverse("results")).content.decode()
-        self.assertIn("aff-strip", html)  # compact sponsor strip, below the results
-
-
 class PickReportPageTests(TestCase):
     def test_hidden_from_the_public(self):
         self.assertEqual(self.client.get("/staff/pick-report/").status_code, 404)

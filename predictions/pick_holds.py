@@ -105,6 +105,8 @@ def evaluate_holds():
         Prediction.all_objects.bulk_update(changed, ["withheld", "withheld_reason", "locked_at", *bigger_odds.FIELDS])
     if visibility_changed:
         _clear_page_caches()
+    from . import money
+    money.save_today()   # after the day's tips are locked, so both pages agree
     return held, published
 
 

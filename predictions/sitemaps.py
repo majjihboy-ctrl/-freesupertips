@@ -31,7 +31,7 @@ class StaticViewSitemap(Sitemap):
     changefreq = "weekly"
 
     def items(self):
-        return ["home", "calls", "results", "how_it_works", "accumulator"]
+        return ["home", "money", "how_it_works", "accumulator"]
 
     def location(self, item):
         return reverse(item)

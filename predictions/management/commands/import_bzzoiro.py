@@ -76,6 +76,23 @@ def _short_name(name):
     return "".join(w[0] for w in letters)[:10].upper()
 
 
+def event_parts(event):
+    """(event id, league (id, name), home (id, name), away (id, name), kickoff)
+    from a fixture row, or None when a piece is missing. League and teams are
+    accepted both as flat fields and as nested objects."""
+    def part(key):
+        value = event.get(key)
+        if isinstance(value, dict):
+            return value.get("id"), value.get("name")
+        return event.get(f"{key}_id"), event.get(f"{key}_name") or value
+
+    kickoff = parse_datetime(str(event.get("event_date") or ""))
+    league, home, away = part("league"), part("home_team"), part("away_team")
+    if not (event.get("id") and kickoff and all(i and n for i, n in (league, home, away))):
+        return None
+    return str(event["id"]), league, home, away, kickoff
+
+
 class Command(BaseCommand):
     help = (
         "Import upcoming fixtures and model predictions from the Bzzoiro API "
@@ -205,6 +222,34 @@ class Command(BaseCommand):
                 result[t.external_id] = t
 
         return result
+
+    def _add_fixtures_without_model(self, events, today):
+        """The forecast feed covers only part of the fixture list. Add the
+        other upcoming matches too, so the site lists everything the API has."""
+        known = set(Match.objects.filter(
+            external_id__in=[str(e["id"]) for e in events if e.get("id")]).values_list("external_id", flat=True))
+        rows, unreadable = [], 0
+        for event in events:
+            if not event.get("id") or str(event["id"]) in known:
+                continue
+            parts = event_parts(event)
+            if parts is None:
+                unreadable += 1
+            elif timezone.localdate(parts[4]) >= today:
+                rows.append((parts, event))
+        leagues = self._resolve_leagues({str(p[1][0]): p[1][1] for p, _e in rows}) if rows else {}
+        teams = self._resolve_teams(
+            {str(t[0]): t[1] for p, _e in rows for t in (p[2], p[3])},
+            {str(t[0]): leagues[str(p[1][0])] for p, _e in rows for t in (p[2], p[3]) if str(p[1][0]) in leagues},
+        ) if rows else {}
+        new = []
+        for (eid, league, home, away, kickoff), event in rows:
+            trio = leagues.get(str(league[0])), teams.get(str(home[0])), teams.get(str(away[0]))
+            if all(trio):
+                new.append(Match(external_id=eid, league=trio[0], home_team=trio[1], away_team=trio[2], kickoff=kickoff,
+                                 status=map_status(event.get("status"), kickoff, event.get("home_score") is not None)))
+        Match.objects.bulk_create(new, ignore_conflicts=True)
+        self.stdout.write(f"Matches without model data: {len(new)} added, {unreadable} unreadable.")
 
     def handle(self, *args, **options):
         api_key = getattr(settings, "BZZOIRO_API_KEY", "")
@@ -406,9 +451,16 @@ class Command(BaseCommand):
             session, f"{API_BASE}/events/",
             {"date_from": score_date_from.isoformat(), "date_to": date_to.isoformat(), "limit": 200},
         ))
+        try:
+            self._add_fixtures_without_model(events, today)
+        except Exception as exc:  # the tips and scores must still be saved
+            logger.exception("fixtures without model data")
+            self.stdout.write(self.style.WARNING(f"Matches without model data not added: {exc}"))
         event_ids2 = [str(e["id"]) for e in events if e.get("id")]
         detail_matches = {m.external_id: m for m in Match.objects.filter(external_id__in=event_ids2)}
 
+        with_model = set(Prediction.all_objects.filter(match__in=list(detail_matches.values()))
+                         .values_list("match_id", flat=True))
         to_update_detail = []
         updated_scores = 0
         for event in events:
@@ -416,6 +468,10 @@ class Command(BaseCommand):
             match = detail_matches.get(eid)
             if not match:
                 continue
+            kickoff = parse_datetime(str(event.get("event_date") or ""))
+            if kickoff and match.id not in with_model:
+                match.kickoff = kickoff
+                match.status = map_status(event.get("status"), kickoff, event.get("home_score") is not None)
             match.head_to_head = event.get("head_to_head")
             match.weather = event.get("weather")
             match.round_label = event.get("round_label") or ""
@@ -431,7 +487,7 @@ class Command(BaseCommand):
         if to_update_detail:
             Match.objects.bulk_update(
                 to_update_detail,
-                ["head_to_head", "weather", "round_label", "is_local_derby", "home_score", "away_score", "status"],
+                ["head_to_head", "weather", "round_label", "is_local_derby", "home_score", "away_score", "status", "kickoff"],
             )
 
         self.stdout.write(self.style.SUCCESS(

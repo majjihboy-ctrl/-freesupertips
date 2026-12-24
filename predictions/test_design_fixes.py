@@ -7,7 +7,6 @@ from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from predictions import track_record
 from predictions.models import League, Match, Prediction, Team
 from predictions.templatetags.predictions_extras import assign_codes, badge_candidates, pick_label
 from predictions.test_utils import freeze_clock
@@ -90,11 +89,11 @@ class HomeDesignTests(TestCase):
     def _html(self):
         return self.client.get("/").content.decode()
 
-    def test_strong_picks_are_marked_and_the_page_opens_on_the_tips(self):
+    def test_a_high_chance_is_not_badged_and_the_page_opens_on_the_tips(self):
         self._fixture(self.big, "Home 0", "Away 0", 80)
         self._fixture(self.big, "Home 1", "Away 1", 62)
         html = self._html()
-        self.assertEqual(html.count('class="mp-top-badge"'), 1)
+        self.assertNotIn('class="mp-top-badge"', html)   # a high chance alone is not a money pick
         self.assertNotIn("mp-hero", html)
         self.assertNotIn("mp-filter-shell", html)
 
@@ -137,7 +136,7 @@ class HonestyAndChromeTests(TestCase):
         cache.clear()
 
     def test_empty_record_shows_no_invented_win_rate(self):
-        for name in ("home", "results"):
+        for name in ("home", "money"):
             html = self.client.get(reverse(name)).content.decode()
             self.assertNotIn("77% Win Rate", html)
             self.assertNotIn("366/477", html)
@@ -174,10 +173,6 @@ class SmallBugTests(TestCase):
         p = Prediction.objects.create(match=m, source="bzzoiro", prediction="Over 1.5 Goals",
                                       market_type="over_under", odds=decimal.Decimal("1.30"), confidence=80)
         return m, p
-
-    def test_result_dated_in_the_future_is_not_in_the_record(self):
-        self._tip(24 * 100, status="finished", home_score=1, away_score=0)
-        self.assertEqual(track_record.summary()["tip_count"], 0)
 
     def test_held_tip_page_explains_instead_of_404(self):
         m, p = self._tip(3)

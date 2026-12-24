@@ -935,3 +935,32 @@ main form + p a, main form ~ p a{display:inline-flex;align-items:center;min-heig
 .mp-section-title{display:none}
 }
 .day-tabs{border-radius:999px}
+
+/* ---- money picks and the full match list ---- */
+.mp-others{border:1px solid var(--mp-border);border-radius:16px;background:var(--mp-surface);overflow:hidden;grid-column:1/-1}
+.mp-others summary{display:flex;align-items:center;gap:8px;min-height:52px;padding:0 16px;color:#f1f5f9;font-size:15px;font-weight:700;cursor:pointer}
+.mp-other{display:flex;align-items:center;gap:12px;padding:11px 16px;border-top:1px solid var(--mp-border);font-size:14px}
+.mp-other-time{flex:none;width:42px;color:#a3b2c5}
+.mp-other-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.mp-other-main strong{font-weight:600;overflow-wrap:anywhere}
+.mp-other-main small{color:#8494aa;font-size:12px}
+.mp-other-odds{display:flex;gap:4px;flex:none}
+.mp-other-odds b{min-width:42px;padding:4px 5px;border-radius:7px;background:#1e293b;font-size:12px;text-align:center}
+.mn-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:14px;align-items:start;margin-bottom:18px}
+.mn-card,.mn-run{padding:16px;border:1px solid #10b98155;border-radius:16px;background:var(--mp-surface)}
+.mn-card{display:grid;gap:14px}
+.mn-card.is-weak,.mn-run{border-color:var(--mp-border)}
+.mn-run{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px;font-size:14px;font-weight:600}
+.mn-run small{display:block;color:#8494aa;font-size:12px;font-weight:500}
+.mn-run strong{font-size:22px;white-space:nowrap}
+.mn-top{display:flex;align-items:center;gap:8px}
+.mn-flag{flex:none;padding:3px 9px;border-radius:999px;background:#10b98126;color:#6ee7b7;font-size:11px;font-weight:700}
+.mn-flag.is-weak{background:#fbbf2420;color:#fcd34d}
+.mn-pick{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:12px;background:#0b1220}
+.mn-pick strong{font-size:16px}
+.mn-pick b{color:#34d399;font-size:24px;font-weight:800}
+.mn-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mn-nums dt{color:#8494aa;font-size:12px}
+.mn-nums dd{font-size:18px;font-weight:700}
+.is-up{color:#34d399}.is-down{color:#f87171}
+.mx-card.is-money{border-color:var(--mp-amber)}

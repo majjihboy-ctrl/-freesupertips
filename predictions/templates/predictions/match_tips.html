@@ -35,11 +35,16 @@
 </section>
 
 <section class="mx-card">
-    <h2 class="mx-title">Tips{% if fixture.is_value %} <span class="mp-value-badge">+Value</span>{% endif %}</h2>
+    <h2 class="mx-title">Tips</h2>
     <div class="mx-tips">{% include "predictions/_tip_lines.html" %}</div>
     <div class="mx-actions">{% if fixture.can_bet %}<a class="mx-bet" href="{% aff_url 'mozzart' %}" target="_blank" rel="nofollow sponsored noopener">Bet on Mozzart</a>{% endif %}<button type="button" class="mx-copy" onclick="copyTip()">Copy tips</button></div>
     <span id="copy-feedback" class="mx-copied" aria-live="polite"></span>
 </section>
+
+{% if fixture.money %}{% with t=fixture.money %}<section class="mx-card is-money">
+    <h2 class="mx-title">Money pick</h2>
+    <div class="mp-tip-line"><span class="mp-tip-pick">{{ t.label|pick_label:match }}</span><span class="mp-tip-chance tabular-nums">{{ t.conf }}%</span><span class="mp-tip-odds tabular-nums">{% if not t.real %}~{% endif %}{{ t.odds|odds2 }}</span></div>
+</section>{% endwith %}{% endif %}
 
 {% if board.result %}<section class="mx-card">
     <h2 class="mx-title">Match result</h2>

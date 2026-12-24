@@ -120,15 +120,6 @@ class PreviousDayResultsTests(TestCase):
         self.assertTrue(self.client.get(reverse("accumulator"), {"date": future}).context["is_today"])
         self.assertTrue(self.client.get(reverse("accumulator"), {"date": "garbage"}).context["is_today"])
 
-    def test_results_page_shows_multibet_record(self):
-        n = len(self.client.get(reverse("accumulator") + f"?date={self.yesterday.isoformat()}").context["multibets"])
-        self.assertGreaterEqual(n, 1)
-        response = self.client.get(reverse("results"))
-        self.assertEqual(response.status_code, 200)
-        record = response.context["multibet_record"]
-        self.assertTrue(any(r["slug"] == "banker" and r["won"] + r["lost"] == n for r in record))
-        self.assertContains(response, "Multibets")
-
     def test_todays_snapshot_is_saved_and_freezes_after_kickoff(self):
         today = timezone.localdate()
         start = timezone.make_aware(datetime.combine(today, datetime.min.time()))

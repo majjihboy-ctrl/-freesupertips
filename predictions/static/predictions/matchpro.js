@@ -97,6 +97,8 @@ document.addEventListener('click',function(event){var button=event.target.closes
       // "Top pick" and "+Value" describe the low / main tips, not the others.
       card.setAttribute("data-view", level);
     });
+    var others = document.querySelector("[data-others]");
+    if (others) others.hidden = level !== "all";
     document.querySelectorAll("[data-match-section]").forEach(function (section) {
       section.hidden = !section.querySelector("[data-match-row]:not([hidden])");
     });

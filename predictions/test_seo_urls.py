@@ -123,9 +123,3 @@ class PredictionOfTheDayTests(TestCase):
             m = _make_match(kickoff=timezone.now() + timedelta(hours=2 + i))
             _tip(m, conf=90 - i)
 
-    def test_top_picks_are_badged_on_the_cards(self):
-        html = self.client.get("/").content.decode()
-        self.assertIn('class="mp-top-badge"', html)
-        self.assertIn("Bet on Mozzart", html)
-        self.assertIn('rel="nofollow sponsored noopener"', html)
-

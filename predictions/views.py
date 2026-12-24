@@ -26,7 +26,7 @@ from django_ratelimit.decorators import ratelimit
 
 from .models import Prediction, Profile, Match, VIPCode
 from .market_picks import extract_market_candidates, edge_percent, is_credible_price, VALUE_MIN_EDGE
-from . import bigger_odds, match_board, pick_engine
+from . import bigger_odds, match_board, money, pick_engine
 from .market_data import market_odds_for_leg
 from .league_order import league_sort_key, league_priority, TICKER_MAX_PRIORITY
 from .templatetags.predictions_extras import assign_codes
@@ -35,7 +35,6 @@ from .multibets import (
 )
 from . import live_service
 from . import multibet_service as mbs
-from . import calls as call_rules
 from .models import MultibetLeg
 from .forms import CustomUserCreationForm
 
@@ -342,8 +341,6 @@ def home(request):
     # the first thing a visitor should see.
     data["live_matches"] = [m for m in live_qs if league_priority(m.league) <= TICKER_MAX_PRIORITY][:4]
 
-    data["top_picks"] = _top_picks(data["fixtures"], limit=3)
-    data["record"] = _record_summary(30)
 
     data["banker"] = (
         Prediction.objects.filter(
@@ -446,8 +443,6 @@ def _annotate_fixture(f, now):
     f.update({
         "label": label, "conf": conf, "market_type": mtype, "fair_odds": fair,
         "price": price, "edge": edge,
-        "is_value": edge is not None and edge >= VALUE_MIN_EDGE,
-        "is_top": bool(conf) and conf >= call_rules.min_confidence(),
         "state": state, "can_bet": state == "open",
         "hit": None,
     })
@@ -488,46 +483,6 @@ _MARKET_TYPE_BY_PARAM = {
     "match_result": "match_result", "btts": "btts", "over_under": "over_under",
     "corners": "corners", "draw_no_bet": "draw_no_bet", "score": "score",
 }
-
-
-HERO_MIN_PROB = 65   # same floor as the default list filter
-
-
-def _top_picks(fixtures, limit=5, per_market=2):
-    """Best upcoming picks for the hero block: highest calibrated probability
-    first, at most `per_market` of one market so the list is not five identical
-    picks. Bookmaker odds play no part in the ranking."""
-    pool = [f for f in fixtures if f["can_bet"] and f.get("conf") and f["conf"] >= HERO_MIN_PROB]
-    # A 93% pick in an obscure league is where the model is least trustworthy,
-    # so the hero draws from the recognised competitions first and only dips
-    # below them when fewer than `limit` qualify.
-    known = [f for f in pool if league_priority(f["match"].league) < 1000]
-    if len(known) >= limit:
-        pool = known
-    pool.sort(key=lambda f: (-f["conf"], f["match"].kickoff))
-    picked, seen = [], Counter()
-    for f in pool:
-        if seen[f["market_type"]] >= per_market:
-            continue
-        picked.append(f)
-        seen[f["market_type"]] += 1
-        if len(picked) == limit:
-            break
-    # Variety first, but never leave the block short when more picks qualify.
-    for f in pool:
-        if len(picked) >= limit:
-            break
-        if f not in picked:
-            picked.append(f)
-    return picked
-
-
-def _record_summary(days=30):
-    """Homepage / how-it-works record: the tip record from track_record, the one
-    definition shared with Results and /predictions/."""
-    from . import track_record
-    tips = track_record.summary(days)["tips"]
-    return {"days": days, "hits": tips["hits"], "total": tips["total"], "hit_rate": tips["pct"]}
 
 
 # ---- Crawlable list URLs (day and market pages) ----
@@ -685,6 +640,10 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
         if f["home_code"] == f["away_code"]:                  # cross-league cup tie
             f["away_code"] = f["away_code"][:2] + "2"
 
+    money_ids = money.match_ids(active_date)
+    for f in fixtures:
+        f["is_money"] = f["match"].pk in money_ids
+
     # What is on now, then what is next, then what is over (latest first).
     # Games kicking off together are ordered by league.
     fixtures.sort(key=lambda f: (f["match"].kickoff, league_sort_key(f["match"].league)))
@@ -704,6 +663,7 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
     return {
         "fixtures": fixtures,
         "fixture_sections": fixture_sections,
+        "other_matches": _other_matches(active_date, now) if market_param == "all" else [],
         "tip_type": tip_type,
         "day_tabs": day_tabs,
         "market_tabs": market_tabs,
@@ -713,8 +673,24 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
         "active_day_label": active_day_label,
         "league_counts": league_counts,
         "tz_label": timezone.localtime().strftime("%Z") or "EAT",
-        "value_min_edge": VALUE_MIN_EDGE,
     }
+
+
+def _other_matches(day, now):
+    """The day's matches the forecast feed does not cover, with the
+    bookmakers' home / draw / away prices when they are quoted."""
+    start = timezone.make_aware(datetime.combine(day, datetime.min.time()))
+    rows = []
+    for m in (Match.objects
+              .filter(kickoff__gte=start, kickoff__lt=start + timedelta(days=1))
+              .exclude(status="postponed")
+              .exclude(pk__in=Prediction.all_objects.values("match_id"))
+              .select_related("league", "home_team", "away_team")):
+        prices = (m.market_odds or {}).get("odds") or {}
+        odds = [prices.get(k) for k in ("home_win", "draw", "away_win")]
+        rows.append({"match": m, "state": _tip_state(m, now), "odds": odds if all(odds) else None})
+    rows.sort(key=lambda r: (r["state"] == "finished", r["match"].kickoff, league_sort_key(r["match"].league)))
+    return rows
 
 
 def tips_list(request, tip_type):
@@ -767,7 +743,7 @@ def tips_page(request, first, second=None):
     context["page_title"] = f"{market_title} predictions {day_label.lower() if day_label in ('Today', 'Tomorrow') else day_label} ({date_text}) — MatchPro"
     context["page_desc"] = (
         f"{n} {market_title.lower()} football predictions for {date_text}. "
-        "Each pick shows the model's calibrated win probability, and every result is graded in public."
+        "Each pick shows the model's calibrated win probability and the odds."
     )
     return render(request, "predictions/tips_list.html", context)
 
@@ -812,8 +788,12 @@ def _render_match(request, match, tip_type):
     # tips, chances and prices.
     primary = _best_tip(match, predictions)
     fixture = _annotate_fixture({"match": match, "top_tip": primary}, timezone.now())
+    saved = getattr(match, "money_pick", None)
+    if saved:
+        fixture["money"] = {"label": saved.label, "market_type": saved.market_type, "conf": saved.chance,
+                            "odds": saved.odds, "real": saved.real, "back": money.take_home(saved.odds)}
     board = match_board.build(primary.markets, match.home_team.name, match.away_team.name,
-                              fixture["tips"], pick_engine.load_stats(), match.league_id)
+                              fixture["tips"] + ([fixture["money"]] if saved else []), pick_engine.load_stats(), match.league_id)
     return render(request, "predictions/match_tips.html", {
         "match": match,
         "predictions": predictions,
@@ -906,30 +886,29 @@ def _grade_prediction(prediction, home_score, away_score):
 
 
 def results(request):
-    """Public accuracy history. The headline numbers come from track_record (the
-    same definition the homepage and /predictions/ use, with no row cap); the
-    table below lists the latest 200 graded tips."""
-    from . import track_record
-    lookback_days = track_record.DAYS
-    rec = track_record.summary(lookback_days)
-    predictions = rec["latest"]
-    hits, total, hit_rate = rec["tips"]["hits"], rec["tips"]["total"], rec["tips"]["pct"]
-    market_stats = rec["by_market"]
+    """The win/loss record is gone; old links go to the tips."""
+    return redirect("home")
 
-    return render(request, "predictions/results.html", {
-        "predictions": predictions,
-        "hits": hits,
-        "total": total,
-        "hit_rate": hit_rate,
-        "voids": rec["tips"]["voids"],
-        "calls_record": rec["calls"],
-        "calls_floor": rec["floor"],
-        "level_record": rec["levels"],
-        "tip_count": rec["tip_count"],
-        "lookback_days": lookback_days,
-        "market_stats": market_stats,
-        "multibet_record": mbs.record_for_days() if _is_admin(request) else [],
-        "multibet_record_days": mbs.HISTORY_DAYS,
+
+def money_page(request):
+    """The day's picks chosen for what they pay after tax (see money.py). The
+    running profit is the owner's own: staff accounts only."""
+    today = timezone.localdate()
+    key = request.GET.get("day", "today")
+    if key not in _DAY_OFFSETS:
+        key = "today"
+    day = today + timedelta(days=_DAY_OFFSETS[key])
+    now = timezone.now()
+    picks = money.picks_for(day)
+    for p in picks:
+        p["state"] = _tip_state(p["match"], now)
+    return render(request, "predictions/money.html", {
+        "picks": picks,
+        "day_tabs": [{"url": reverse("money") + ("" if k == "today" else f"?day={k}"),
+                      "label": _DAY_LABELS.get(off, (today + timedelta(days=off)).strftime("%a %d")),
+                      "active": k == key} for k, off in _DAY_OFFSETS.items()],
+        "stake": money.STAKE,
+        "running": money.running_profit() if _is_admin(request) else None,
     })
 
 
@@ -1370,113 +1349,10 @@ def api_live_tips(request):
     return resp
 
 
-_CALLS_DATES = ("yesterday", "today", "tomorrow", "week", "all")
-
-
-def _calls_window(date_param, today):
-    """(start_date, end_date_exclusive) in local calendar days; None = unbounded."""
-    if date_param == "yesterday":
-        return today - timedelta(days=1), today
-    if date_param == "tomorrow":
-        return today + timedelta(days=1), today + timedelta(days=2)
-    if date_param == "week":
-        return today, today + timedelta(days=7)
-    if date_param == "all":
-        return None, None
-    return today, today + timedelta(days=1)
-
-
-def _calls_matches(start, end):
-    """One row per match whose PUBLISHED tip clears the calls floor. The pick is
-    the same one the homepage and Results show, graded by the same function,
-    so the three pages can no longer disagree about a match."""
-    from . import calls as C
-
-    floor = C.min_confidence()
-    qs = (
-        Match.objects.filter(predictions__source="bzzoiro")
-        .exclude(status="postponed")
-        .distinct()
-        .select_related("league", "home_team", "away_team")
-        .prefetch_related(
-            Prefetch("predictions", queryset=Prediction.objects.filter(source="bzzoiro"), to_attr="bz_preds")
-        )
-        .order_by("kickoff")
-    )
-    if start is not None:
-        qs = qs.filter(
-            kickoff__gte=timezone.make_aware(datetime.combine(start, datetime.min.time())),
-            kickoff__lt=timezone.make_aware(datetime.combine(end, datetime.min.time())),
-        )
-    rows = []
-    for match in qs:
-        tips = [p for p in match.bz_preds if p.market_type != "corners"]
-        if not tips:
-            continue
-        tip = _best_tip(match, tips)
-        if (tip.confidence or 0) < floor:
-            continue
-        finished = match.status == "finished" and match.home_score is not None and match.away_score is not None
-        hit = _grade_prediction(tip, match.home_score, match.away_score)[1] if finished else None
-        top = {"market_type": tip.market_type, "label": tip.prediction, "pct": int(tip.confidence), "hit": hit}
-        rows.append({"match": match, "calls": [top], "top": top, "more": 0})
-    return rows
-
-
-def _calls_record():
-    """Record shown on /predictions/: the 80%+ subset of the shared tip record,
-    plus the whole-tip record so both numbers are visible and defined."""
-    from . import track_record
-    rec = track_record.summary()
-    c, tips = rec["calls"], rec["tips"]
-    return {
-        "right": c["hits"], "wrong": c["losses"], "graded": c["total"], "matches": c["total"],
-        "voids": c["voids"], "pct": c["pct"], "days": rec["days"], "floor": rec["floor"],
-        "all_pct": tips["pct"], "all_hits": tips["hits"], "all_total": tips["total"],
-    }
-
-
-def calls_page(request):
-    from . import calls as C
-
-    today = timezone.localdate()
-    date_param = request.GET.get("date", "today")
-    if date_param not in _CALLS_DATES:
-        date_param = "today"
-    start, end = _calls_window(date_param, today)
-    all_rows = _calls_matches(start, end)
-
-    leagues = {}
-    for r in all_rows:
-        leagues[r["match"].league_id] = r["match"].league.name
-    league_id = request.GET.get("league", "")
-    league_id = int(league_id) if league_id.isdigit() else None
-    rows = [r for r in all_rows if league_id is None or r["match"].league_id == league_id]
-
-    right, wrong = C.tally(r["calls"] for r in rows)
-    played_calls = right + wrong
-    for r in rows:
-        r["top_hit"] = r["top"]["hit"]
-        r["played"] = r["match"].status == "finished" and r["match"].home_score is not None
-
-    return render(request, "predictions/calls.html", {
-        "rows": rows,
-        "date_param": date_param,
-        "date_tabs": [("yesterday", "Yesterday"), ("today", "Today"), ("tomorrow", "Tomorrow"), ("week", "This week"), ("all", "All")],
-        "leagues": sorted(leagues.items(), key=lambda kv: kv[1]),
-        "league_id": league_id,
-        "floor": int(C.min_confidence()),
-        "record": _calls_record(),
-        "played_right": right,
-        "played_total": played_calls,
-        "show_dates": date_param in ("week", "all"),
-    })
-
-
 def how_it_works(request):
     return render(request, "predictions/how_it_works.html", {
-        "value_min_edge": VALUE_MIN_EDGE,
-        "record": _record_summary(30),
+        "money": {"stake": money.STAKE, "need": f"{money.MIN_RETURN:.2f}",
+                  "example": [(o, money.take_home(o)) for o in (1.09, 1.50, 2.00, 3.00)]},
     })
 
 

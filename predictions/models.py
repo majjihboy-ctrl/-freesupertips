@@ -248,6 +248,28 @@ class Prediction(models.Model):
     def __str__(self):
         return f"{self.match} — {self.prediction} @ {self.odds}"
 
+
+class MoneyPick(models.Model):
+    """One pick on the Money page, saved on its day and never rewritten, so
+    the owner's running profit is worked out from what was really shown."""
+
+    match = models.OneToOneField(Match, on_delete=models.CASCADE, related_name="money_pick")
+    day = models.DateField(db_index=True)
+    label = models.CharField(max_length=100)
+    market_type = models.CharField(max_length=20)
+    chance = models.PositiveSmallIntegerField()
+    odds = models.DecimalField(max_digits=6, decimal_places=2)
+    real = models.BooleanField(default=True, help_text="False = no bookmaker price, model price used.")
+    beats_tax = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["day", "match__kickoff"]
+
+    def __str__(self):
+        return f"{self.day} {self.match}: {self.label} @ {self.odds}"
+
+
 class CalibrationCell(models.Model):
     """Permanent running totals the pick engine calibrates from: for one kind
     of selection (e.g. "ou:over_1.5"), one 10-point probability band and one
