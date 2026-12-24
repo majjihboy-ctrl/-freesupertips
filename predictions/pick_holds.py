@@ -18,7 +18,8 @@ day the decision is re-made on every odds sweep. On match day (local time)
 the day's list is decided once and then locked, so a visitor who comes back
 sees the same matches and picks: nothing is hidden or released after that, the
 import no longer rewrites the pick, and a tip that first shows up later the
-same day is held as "late". Set TIP_HOLDS=False to switch the price checks off.
+same day is held as "late". The price checks are off by default (every match gets a tip); set
+TIP_HOLDS=True to switch them on.
 """
 from datetime import timedelta
 
@@ -77,7 +78,7 @@ def is_locked(p, match=None):
 def evaluate_holds():
     """Decide every upcoming tip that is not locked yet. Returns (held,
     published) counts over all upcoming tips."""
-    enabled = getattr(settings, "TIP_HOLDS", True)
+    enabled = getattr(settings, "TIP_HOLDS", False)
     now = timezone.now()
     today = timezone.localdate(now)
     qs = list(Prediction.all_objects

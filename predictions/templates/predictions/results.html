@@ -9,6 +9,11 @@
 {% block content %}
 <h1 class="page-title">Results &amp; Accuracy — Last {{ lookback_days }} Days</h1>
 
+{% if calls_record.total %}<div class="results-summary">
+    <div class="results-stat"><div class="stat-value">{{ calls_record.pct }}%</div><div class="stat-label">Top picks hit rate</div></div>
+    <div class="results-stat"><div class="stat-value">{{ calls_record.hits }}</div><div class="stat-label">Top picks won</div></div>
+    <div class="results-stat"><div class="stat-value">{{ calls_record.total }}</div><div class="stat-label">Top picks graded</div></div>
+</div>{% endif %}
 <div class="results-summary">
     <div class="results-stat">
         <div class="stat-value">{{ hit_rate|default:"—" }}{% if hit_rate %}%{% endif %}</div>
@@ -23,7 +28,7 @@
         <div class="stat-label">Graded tips</div>
     </div>
 </div>
-<p class="record-def">One tip per match, graded after full time. Draws on draw-no-bet picks ({{ voids }} in this window) are void and counted in neither column. This is the same record shown on the homepage{% if calls_record.total %}; our {{ calls_floor }}%+ picks within it won {{ calls_record.pct }}% ({{ calls_record.hits }} of {{ calls_record.total }}){% endif %}. Hit rate is not profit: it shows how often a tip won, not what it paid.</p>
+<p class="record-def">Above: top picks ({{ calls_floor }}%+), then all tips. {{ voids }} draw-no-bet draws are void and not counted. Hit rate is not profit.</p>
 {% if tip_count > predictions|length %}<p class="record-def">The list below shows the latest {{ predictions|length }} of {{ tip_count }} finished tips. The numbers above cover all {{ tip_count }}: {{ total }} graded and {{ voids }} void.</p>{% endif %}
 
 

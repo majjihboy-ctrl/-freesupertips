@@ -803,3 +803,41 @@ main form + p a, main form ~ p a{display:inline-flex;align-items:center;min-heig
 .mp-row-status{font-size:11px;font-weight:700;letter-spacing:.02em;color:#cbd5e1}
 .mp-row-status.is-winning,.mp-row-status.is-won{color:#6ee7b7}
 .mp-row-status.is-losing,.mp-row-status.is-lost{color:#fca5a5}
+
+/* ---- tips-first redesign ---- */
+.mp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mp-days{display:flex;gap:8px;overflow-x:auto;padding:10px 0 14px;scrollbar-width:none}
+.mp-day{flex:1 0 auto;min-width:92px;min-height:44px;display:flex;align-items:center;justify-content:center;padding:0 14px;border:1px solid var(--mp-border);border-radius:12px;background:var(--mp-surface);color:var(--mp-muted);font-size:13px;font-weight:600;text-decoration:none}
+.mp-day.is-active{background:var(--mp-emerald);border-color:var(--mp-emerald);color:#04130d}
+.mp-match-list .mp-league-section{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:12px;margin-bottom:20px}
+.mp-match-list .mp-league-heading{grid-column:1/-1}
+.mp-tip{display:flex;flex-direction:column;gap:12px;min-width:0;padding:14px;border:1px solid var(--mp-border);border-radius:16px;background:var(--mp-surface)}
+.mp-tip[hidden]{display:none}
+.mp-tip.is-top{border-color:var(--mp-amber)}
+.mp-tip .mp-match-top{display:flex;justify-content:flex-end;gap:6px;margin-bottom:-6px}
+.mp-tip .mp-match-top:empty{display:none}
+.mp-top-badge{padding:3px 9px;border-radius:999px;background:var(--mp-amber);color:#1c1300;font-size:11px;font-weight:700;text-transform:uppercase}
+.mp-tip-match{display:flex;align-items:center;gap:10px;color:var(--mp-text);text-decoration:none}
+.mp-tip-teams{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.mp-tip-team{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600}
+.mp-tip-team .pod-logo,.mp-tip-team .pod-badge{width:28px;height:28px;flex:none;object-fit:contain;border-radius:50%;align-items:center;justify-content:center;font-size:10px}
+.mp-tip-team .pod-badge{display:flex}
+.mp-tip-team .pod-logo+.pod-badge{display:none}
+.mp-tip-when{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.mp-tip-when strong{font-size:18px}
+.mp-tip-line{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:#0b1220}
+.mp-tip-pick{flex:1;color:#34d399;font-size:14px;font-weight:700}
+.mp-tip-chance{font-size:13px;font-weight:600}
+.mp-tip-odds{padding:5px 8px;border-radius:8px;background:#1e293b;font-size:13px;font-weight:700}
+.mp-tip-bets{display:flex;gap:8px}
+.mp-tip-bets a{flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;border:1px solid #334155;border-radius:10px;color:var(--mp-text);font-size:13px;font-weight:600;text-decoration:none}
+.mp-bottom-nav{grid-template-columns:repeat(3,1fr)}
+.slip{margin-bottom:14px;padding:16px;border:1px solid var(--mp-border);border-radius:16px;background:var(--mp-surface)}
+.slip-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px;font-weight:700}
+.slip-head strong{color:#34d399;font-size:28px}
+.slip .betslip-leg{border-top:1px solid var(--mp-border);padding:12px 0}
+.slip-chance{margin:4px 0 14px;color:var(--mp-muted);font-size:13px}
+.slip-bets{display:flex;gap:8px;flex-wrap:wrap}
+.slip-bets a,.slip-bets button{flex:1;min-height:48px;display:flex;align-items:center;justify-content:center;border:0;border-radius:12px;background:var(--mp-emerald);color:#04130d;font-size:13px;font-weight:700;text-decoration:none}
+.slip .betslip-leg{flex-direction:row;justify-content:space-between;align-items:center;gap:10px}
+.slip .betslip-leg-info{min-width:0;flex:1}

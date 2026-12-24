@@ -61,8 +61,7 @@ class OneRecordEverywhereTests(TestCase):
         results = self.client.get(reverse("results")).content.decode()
         how = self.client.get(reverse("how_it_works")).content.decode()
         calls = self.client.get(reverse("calls")).content.decode()
-        self.assertIn("4/7", home)                     # hits/total
-        self.assertRegex(home, r"57%")
+        self.assertNotIn("hit rate", home)             # the record lives on Results
         self.assertIn("57%", results)
         self.assertIn("4 of 7", how)
         self.assertIn("57%", how)

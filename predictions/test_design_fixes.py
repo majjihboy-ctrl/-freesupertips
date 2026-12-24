@@ -90,24 +90,13 @@ class HomeDesignTests(TestCase):
     def _html(self):
         return self.client.get("/").content.decode()
 
-    def test_hero_prefers_recognised_leagues_over_obscure_high_probability(self):
-        self._fixture(self.small, "Enugu Rangers", "Inter Lagos", 93)
-        for i, c in enumerate((80, 78, 76)):
-            self._fixture(self.big, f"Home {i}", f"Away {i}", c)
-        html = self._html()
-        hero = html[html.index('class="mp-hero"'):html.index('class="mp-list-section"')]
-        self.assertNotIn("Enugu Rangers", hero)
-        # the strongest pick in the hero card, the next two as spotlight cards
-        self.assertEqual(hero.count('class="mp-hero-pick"'), 1)
-        self.assertEqual(hero.count('class="mp-spotlight"'), 2)
-        self.assertIn("More top picks", hero)
-
-    def test_hero_dips_into_other_leagues_when_short(self):
-        self._fixture(self.small, "Enugu Rangers", "Inter Lagos", 93)
+    def test_strong_picks_are_marked_and_the_page_opens_on_the_tips(self):
         self._fixture(self.big, "Home 0", "Away 0", 80)
+        self._fixture(self.big, "Home 1", "Away 1", 62)
         html = self._html()
-        hero = html[html.index('class="mp-hero"'):html.index('class="mp-list-section"')]
-        self.assertIn("Enugu Rangers", hero)
+        self.assertEqual(html.count('class="mp-top-badge"'), 1)
+        self.assertNotIn("mp-hero", html)
+        self.assertNotIn("mp-filter-shell", html)
 
     def test_labels_use_full_names_and_one_style(self):
         self._fixture(self.big, "Charlton Athletic", "Birmingham City", 80,
@@ -116,10 +105,10 @@ class HomeDesignTests(TestCase):
         self.assertIn("Draw no bet: Birmingham City", html)
         self.assertNotIn("DNB ·", html)
 
-    def test_one_price_column_and_value_carries_the_bookmaker_price(self):
+    def test_one_price_per_tip_and_a_model_price_is_marked(self):
         self._fixture(self.big, "Home 0", "Away 0", 80)
         html = self._html()
-        self.assertIn("Model price", html)
+        self.assertIn("~1.25", html)
         self.assertNotIn("Market odds", html)
         self.assertNotIn("Fair odds", html)
 
@@ -131,17 +120,9 @@ class HomeDesignTests(TestCase):
         self.assertEqual(html.count("data-league-section"), 8)
         self.assertEqual(html.count('class="mp-league-count"'), 8)
 
-    def test_default_filter_is_65_with_a_select_not_49_chips(self):
-        self._fixture(self.big, "Home 0", "Away 0", 80)
-        for n in range(1, 6):   # the league menu appears from six leagues up
-            league = League.objects.create(name=f"League {n}", country="X")
-            self._fixture(league, f"H{n}", f"A{n}", 80)
-        html = self._html()
-        # matchpro.js starts at 65%; the chips and the hidden-count note must exist
-        self.assertIn('id="mp-confidence-filter"', html)
-        self.assertIn('data-min="65"', html)
-        self.assertIn('id="mp-filter-note"', html)
-        self.assertIn('id="mp-league-search"', html)
+    def test_every_match_shows_even_a_low_chance_one(self):
+        self._fixture(self.big, "Home 0", "Away 0", 51)
+        self.assertIn("Home 0", self._html())
 
     def test_badges_unique_inside_a_league(self):
         self._fixture(self.big, "Al-Fayha", "Al-Fateh", 80)
@@ -156,10 +137,10 @@ class HonestyAndChromeTests(TestCase):
         cache.clear()
 
     def test_empty_record_shows_no_invented_win_rate(self):
-        html = self.client.get(reverse("home")).content.decode()
-        self.assertIn("No graded picks yet", html)
-        self.assertNotIn("77% Win Rate", html)
-        self.assertNotIn("366/477", html)
+        for name in ("home", "results"):
+            html = self.client.get(reverse(name)).content.decode()
+            self.assertNotIn("77% Win Rate", html)
+            self.assertNotIn("366/477", html)
 
     def test_no_demo_checkout_in_page(self):
         html = self.client.get(reverse("home")).content.decode()
@@ -205,8 +186,7 @@ class SmallBugTests(TestCase):
         self.assertContains(r, "No tip for this match")
         self.assertNotContains(r, "Over 1.5")
 
-    def test_counts_and_league_menu_match_the_day(self):
+    def test_league_heading_counts_match_the_day(self):
         self._tip(3)
         r = self.client.get("/")
-        self.assertContains(r, "1 fixture ·")
-        self.assertNotContains(r, "More leagues")
+        self.assertContains(r, 'class="mp-league-count">1<')

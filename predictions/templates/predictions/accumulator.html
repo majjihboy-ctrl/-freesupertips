@@ -14,7 +14,7 @@
     <span class="acca-fold-badge">{{ multibets|length }} MULTIBET{{ multibets|length|pluralize:"S" }}</span>
     {% endif %}
 </h1>
-<p class="acca-sub">{% if tier %}{{ tier.blurb }} · one pick per match · built from probability, not from an odds target{% else %}Retired tab (history only){% endif %}</p>
+{% if is_admin %}<p class="acca-sub">{% if tier %}{{ tier.blurb }} · one pick per match · built from probability, not from an odds target{% else %}Retired tab (history only){% endif %}</p>{% endif %}
 {% if is_admin and is_today %}
 <form method="post" style="margin:.4rem 0 .8rem;">
     {% csrf_token %}
@@ -58,125 +58,44 @@
 
 
 {% if multibets %}
-{% if multibets|length > 1 %}
-<nav class="mb-overview" aria-label="All multibets at a glance">
-    <div class="mb-overview-head"><span>#</span><span>Picks</span><span>Odds</span><span>Model</span><span>Risk</span></div>
-    {% for mb in multibets %}
-    <a class="mb-overview-row" href="#multibet-{{ mb.number }}">
-        <span>{{ mb.number }}</span>
-        <span>{{ mb.legs|length }}</span>
-        <strong>{{ mb.price.headline|floatformat:2 }}</strong>
-        <span>~{{ mb.combined_probability|floatformat:0 }}%</span>
-        <span class="mb-risk mb-risk--{{ mb.risk.css }}">{{ mb.risk.label }}</span>
-    </a>
-    {% endfor %}
-</nav>
-{% endif %}
 {% for mb in multibets %}
-<div class="betslip-card" id="multibet-{{ mb.number }}" style="margin-bottom:1.25rem;">
-    <div class="betslip-header">
-        <div class="betslip-title">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 14l2 2 4-4"/></svg>
-            {% if active_tab != 'mix' %}{{ active_tab_label }} {% endif %}Multibet #{{ mb.number }}
-        </div>
-        <span class="betslip-fold">
-            {% if is_admin %}<span class="mb-live" hidden></span>{% endif %}
-            {{ mb.legs|length }} selections
-{% if is_admin %}            {% if mb.status == "won" %}<span class="result-badge hit">WON</span>
+<div class="betslip-card slip" id="multibet-{{ mb.number }}">
+    <div class="slip-head">
+        <span>{% if active_tab != 'mix' %}{{ active_tab_label }} {% endif %}Multibet #{{ mb.number }}
+        {% if is_admin %}<span class="mb-live" hidden></span>
+            {% if mb.status == "won" %}<span class="result-badge hit">WON</span>
             {% elif mb.status == "lost" %}<span class="result-badge miss">LOST</span>
             {% elif mb.status == "pending" %}<span class="result-badge push">PENDING</span>
-            {% elif mb.status == "unverified" %}<span class="result-badge push" title="The API hasn't reported a corner count for this match yet">UNVERIFIED</span>
-            {% else %}<span class="result-badge push">VOID</span>{% endif %}{% endif %}
-        </span>
+            {% elif mb.status == "unverified" %}<span class="result-badge push">UNVERIFIED</span>
+            {% else %}<span class="result-badge push">VOID</span>{% endif %}{% endif %}</span>
+        <strong class="tabular-nums">{% if mb.price.basis != 'market' %}~{% endif %}{{ mb.price.headline|floatformat:2 }}</strong>
     </div>
-
-    <div class="mb-stats">
-        <div class="mb-stat"><small>{% if mb.price.basis == 'market' %}Market odds{% else %}Fair odds{% endif %}</small><strong>{{ mb.price.headline|floatformat:2 }}</strong></div>
-        <div class="mb-stat"><small>Model probability</small><strong>~{{ mb.combined_probability|floatformat:'-1' }}%</strong></div>
-        <div class="mb-stat"><small>Expected to land</small><strong>{{ mb.risk.expected }}</strong></div>
-        <span class="mb-risk mb-risk--{{ mb.risk.css }}">{{ mb.risk.label }}</span>
-    </div>
-    {% if mb.weakest %}<p class="mb-weakest">Weakest leg: {{ mb.weakest.match.home_team }} vs {{ mb.weakest.match.away_team }} — {{ mb.weakest.label }} ({{ mb.weakest.probability|floatformat:0 }}%){% if mb.risk.many_legs %} · {{ mb.legs|length }} legs means one slip-up ends it{% endif %}</p>{% endif %}
-
-    {% if mb.price.basis == 'market' %}
-    <p class="mb-worth">{% if mb.price.edge is not None and mb.price.edge >= 0 %}At the bookmaker price this slip has an estimated edge of +{{ mb.price.edge|floatformat:0 }}%.{% else %}At the bookmaker price this slip has no edge ({{ mb.price.edge|floatformat:0 }}%): the margin outweighs the model.{% endif %}</p>
-    {% elif mb.price.worth_odds and not mb.price.reachable %}
-    <p class="mb-worth mb-worth--no">No value at today's prices: the bookmaker legs already price this slip at about <strong>{{ mb.price.estimated_odds|floatformat:2 }}</strong>, below the <strong>{{ mb.price.worth_odds|floatformat:2 }}</strong> it would need. Treat it as a probability pick, not a value bet.</p>
-    {% elif mb.price.worth_odds %}
-    <p class="mb-worth">Play it only if your bookmaker pays <strong>{{ mb.price.worth_odds|floatformat:2 }}</strong> or better ({{ worth_margin_pct }}% over the fair price). Below that, the bookmaker's margin beats the model.</p>
-    {% endif %}
-
-    <details class="mb-legs"{% if forloop.first or is_admin %} open{% endif %}>
-    <summary>{{ mb.legs|length }} selection{{ mb.legs|length|pluralize }}</summary>
     <div class="betslip-legs">
         {% for leg in mb.legs %}
         <div class="betslip-leg"{% if is_admin %} data-leg-id="{{ leg.id }}" data-final="{{ leg.state }}"{% endif %}>
             <div class="betslip-leg-info">
-                <span class="betslip-leg-time">{{ leg.match.kickoff|date:"D H:i" }} · {{ leg.match.league.name }}{% if leg.match.league.is_womens %} <span class="mp-women-tag">Women</span>{% endif %}</span>
-                <span class="betslip-leg-match">{{ leg.match.home_team }} vs {{ leg.match.away_team }}{% if is_admin %}{% if leg.score %} <strong class="result-score">{{ leg.score }}</strong>{% endif %}<span class="mb-live-score" hidden></span>{% endif %}</span>
+                <span class="betslip-leg-match">{{ leg.label|pick_label:leg.match }}</span>
+                <span class="betslip-leg-time">{{ leg.match.home_team }} vs {{ leg.match.away_team }} · {{ leg.match.kickoff|date:"D H:i" }}{% if is_admin %}{% if leg.score %} <strong class="result-score">{{ leg.score }}</strong>{% endif %}<span class="mb-live-score" hidden></span>{% endif %}</span>
             </div>
-            <div class="betslip-leg-pick">
-                <span class="betslip-chip">{{ leg.label|pick_label:leg.match }}</span>
-                <span class="betslip-conf">{{ leg.probability|floatformat:0 }}% · {% if leg.odds_source == "market" %}<span title="Bookmaker consensus price">{{ leg.odds|floatformat:2 }}</span>{% else %}<span title="Model-implied price (no bookmaker price available)">~{{ leg.odds|floatformat:2 }}</span>{% endif %}</span>
-                {% if leg.edge and leg.edge >= 5 %}<span class="mb-value" title="Model probability is {{ leg.edge|floatformat:0 }} points above what the market price implies">VALUE</span>{% endif %}
-                {% if is_admin %}
-                {% if leg.state == "won" %}<span class="mb-mark won" title="Won">✓</span>
-                {% elif leg.state == "lost" %}<span class="mb-mark lost" title="Lost">✗</span>
-                {% elif leg.state == "void" %}<span class="mb-mark" title="Void / stake returned">—</span>
-                {% elif leg.state == "unverified" %}<span class="mb-mark" title="No corner count reported yet">?</span>{% endif %}
-                {% endif %}
-            </div>
+            <div class="betslip-leg-pick"><span class="betslip-conf">{% if leg.odds_source != "market" %}~{% endif %}{{ leg.odds|floatformat:2 }}</span></div>
         </div>
         {% endfor %}
     </div>
-    </details>
-
-    <div class="betslip-footer">
-
-        {% if is_past and is_admin %}
-        {% if mb.source == "reconstructed" %}<p class="betslip-legal">Rebuilt after the games from the day’s pre-match model data with the same rules; not necessarily the exact multibets shown that day.</p>{% endif %}
-        {% else %}
-        <div class="betslip-actions">
-            <button type="button" class="btn-copy-selections" data-text="{{ active_tab_label }} Multibet #{{ mb.number }}&#10;&#10;{% for leg in mb.legs %}{{ leg.match.home_team }} vs {{ leg.match.away_team }} — {{ leg.label }} ({{ leg.probability|floatformat:0 }}%){% if not forloop.last %}&#10;{% endif %}{% endfor %}&#10;&#10;{% if mb.price.basis == 'market' %}Market odds{% else %}Fair odds{% endif %}: {{ mb.price.headline|floatformat:2 }} · ~{{ mb.combined_probability|floatformat:'-1' }}% model prob{% if mb.price.basis != 'market' and mb.price.worth_odds and mb.price.reachable %} · play at {{ mb.price.worth_odds|floatformat:2 }}+{% endif %}&#10;&#10;From MatchPro">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                <span>Copy selections</span>
-            </button>
-
-            <a href="https://record.mozzartaffiliates.com/_tmfJx4j5s0VPLtADCBD7VGNd7ZgqdRLk/1/"
-               target="_blank" rel="nofollow sponsored noopener"
-               class="btn-place-mozzart">
-                Place on Mozzart
-            </a>
-
-            <a href="{% aff_url '22bet' %}"
-               target="_blank" rel="nofollow sponsored noopener"
-               class="btn-place-other">
-                Place on 22Bet
-            </a>
-        </div>
-
-        {% endif %}
-
-        <p class="betslip-legal">18+ · Gamble responsibly · T&amp;Cs apply · Odds may change</p>
+    <p class="slip-chance">Chance to win: {{ mb.combined_probability|floatformat:0 }}%</p>
+    {% if is_past and is_admin %}
+    {% if mb.source == "reconstructed" %}<p class="betslip-legal">Rebuilt after the games from the day’s pre-match model data with the same rules; not necessarily the exact multibets shown that day.</p>{% endif %}
+    {% else %}
+    <div class="slip-bets">
+        <a href="https://record.mozzartaffiliates.com/_tmfJx4j5s0VPLtADCBD7VGNd7ZgqdRLk/1/" target="_blank" rel="nofollow sponsored noopener">Bet on Mozzart</a>
+        <a href="{% aff_url '22bet' %}" target="_blank" rel="nofollow sponsored noopener">Bet on 22Bet</a>
     </div>
+    {% endif %}
 </div>
 {% endfor %}
-
-{% if is_today and tier %}
-<p class="disclaimer" style="margin-top:1rem;">
-    {{ multibets|length }} {{ active_tab_label }} slip{{ multibets|length|pluralize }} today. A slip is published only when legs of {{ min_conf|floatformat:0 }}%+ model probability can reach the model price this tab promises, so the number varies by day.
-</p>
-{% endif %}
-
-{% include "predictions/_affiliate.html" with variant="strip" %}
-
-<p class="disclaimer" style="margin-top:1.25rem;">
-    Probabilities are calibrated against our own graded history, not taken from bookmakers. The fair price is 100 ÷ the combined probability; a bookmaker's price must beat it by more than their margin before a slip is worth playing. Legs are multiplied as if independent, so the real chance is usually a little lower. Every accumulator is higher risk than a single. {% if is_admin %}A multibet is marked lost as soon as one leg loses; corner legs are graded from the match’s reported corner count, and show as unverified until the API reports it.{% endif %} 18+ Gamble responsibly.
-</p>
 {% else %}
 <div class="empty-cell" style="padding:3rem 1.5rem;">
     <div class="empty-title">No {% if active_tab != 'mix' %}{{ active_tab_label }} {% endif %}multibets {% if is_today %}today{% else %}for {{ day|date:"D j M" }}{% endif %}</div>
-    <div class="empty-sub">{% if is_today %}We only publish a slip when legs of {{ min_conf|floatformat:0 }}%+ model probability can reach the model price this tab promises. {% if tier %}Nothing qualifies for {{ active_tab_label }} right now{% else %}Nothing to show{% endif %} — try another tab or check back after the next import.{% else %}No multibets were saved for this day and there isn’t enough match data left to rebuild them.{% endif %}</div>
+    <div class="empty-sub">{% if is_today %}Try another tab or check back tomorrow.{% else %}No multibets were saved for this day and there isn’t enough match data left to rebuild them.{% endif %}</div>
 </div>
 {% endif %}
 {% endblock %}

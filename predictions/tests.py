@@ -293,7 +293,6 @@ class VipOffSaleTests(TestCase):
 
 
 class HeroTests(TestCase):
-    def test_home_has_a_visible_headline(self):
+    def test_home_keeps_one_headline_for_screen_readers(self):
         html = self.client.get("/").content.decode()
-        self.assertIn('id="mp-hero-title"', html)
-        self.assertNotIn('<h1 class="visually-hidden">', html)
+        self.assertEqual(html.count("<h1"), 1)

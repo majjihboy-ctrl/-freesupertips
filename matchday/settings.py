@@ -323,4 +323,4 @@ CALLS_MIN_CONFIDENCE = config("CALLS_MIN_CONFIDENCE", default=80, cast=int)
 PICK_LEAGUE_CALIBRATION = config("PICK_LEAGUE_CALIBRATION", default=True, cast=bool)
 PICK_USE_XG = config("PICK_USE_XG", default=True, cast=bool)
 # Hold back weak tips before kickoff (predictions/pick_holds.py).
-TIP_HOLDS = config("TIP_HOLDS", default=True, cast=bool)
+TIP_HOLDS = config("TIP_HOLDS", default=False, cast=bool)

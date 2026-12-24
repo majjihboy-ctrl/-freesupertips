@@ -60,7 +60,7 @@ class AdminOnlyResultsTests(TestCase):
                             for mb in response.context["multibets"] for leg in mb["legs"]))
         self.assertIsNone(response.context["summary"])
         self.assertEqual(response.context["days"], [])
-        self.assertContains(response, "Place on Mozzart")
+        self.assertContains(response, "Bet on Mozzart")
 
     def test_non_admin_cannot_reach_past_days(self):
         for who in (None, self.user):

@@ -63,8 +63,8 @@ class AccumulatorViewTests(TestCase):
             # odds-free price: fair odds are 100 / combined probability
             self.assertAlmostEqual(mb["price"]["fair_odds"], 100 / mb["combined_probability"], delta=0.02)
         self.assertContains(response, "Multibet #1")
-        self.assertContains(response, "Place on 22Bet")
-        self.assertContains(response, "Place on Mozzart")
+        self.assertContains(response, "Bet on 22Bet")
+        self.assertContains(response, "Bet on Mozzart")
 
     def test_retired_and_unknown_tabs_fall_back_to_banker_for_the_public(self):
         for tab in ("mega", "gg", "mix", "nonsense"):
@@ -78,25 +78,15 @@ class AccumulatorViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "multibets today")
 
-    def test_compact_summary_risk_and_collapsible_legs(self):
+    def test_public_slips_are_clean(self):
         response = self.client.get(reverse("accumulator"))
         html = response.content.decode()
         n = len(response.context["multibets"])
-        # overview table lists every multibet and links to its card
-        if n > 1:
-            self.assertEqual(html.count('class="mb-overview-row"'), n)
-            self.assertIn('href="#multibet-1"', html)
-        # every card has the stats strip, a plain-language risk label and collapsible legs
-        self.assertEqual(html.count('class="mb-stats"'), n)
-        self.assertEqual(html.count('<details class="mb-legs"'), n)
-        self.assertEqual(html.count(" open>"), 1)  # only the first card opens by default for the public
-        self.assertIn("Expected to land", html)
-        self.assertRegex(html, r"(Moderate|High|Very high) risk")
-        self.assertIn("Fair odds", html)
-        self.assertIn("Play it only if your bookmaker pays", html)
-        self.assertIn("Weakest leg:", html)
-        # no results leak to the public page
-        self.assertNotIn("result-badge", html)
+        self.assertEqual(html.count('class="slip-head"'), n)
+        self.assertEqual(html.count("Chance to win:"), n)
+        for gone in ("Weakest leg:", "Play it only if", "mb-overview", "result-badge"):
+            self.assertNotIn(gone, html)
+
 
 
 class TierRulesTests(TestCase):

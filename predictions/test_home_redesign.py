@@ -105,7 +105,7 @@ class HomeRedesignTests(TestCase):
     def test_meta_description_and_branding(self):
         html = self.client.get(reverse("home")).content.decode()
         self.assertNotIn('name="keywords"', html)
-        self.assertIn("Filter by market", html)
+        self.assertIn("Filter by date", html)
         self.assertIn("How the model works", html)
 
     def test_how_it_works_page(self):

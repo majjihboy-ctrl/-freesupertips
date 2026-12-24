@@ -123,10 +123,9 @@ class PredictionOfTheDayTests(TestCase):
             m = _make_match(kickoff=timezone.now() + timedelta(hours=2 + i))
             _tip(m, conf=90 - i)
 
-    def test_three_clean_cards_without_bet_buttons(self):
+    def test_top_picks_are_badged_on_the_cards(self):
         html = self.client.get("/").content.decode()
-        hero = html[html.index('class="mp-hero"'):html.index('class="mp-list-section"')]
-        self.assertEqual(hero.count('class="mp-hero-pick"') + hero.count('class="mp-spotlight"'), 3)
-        self.assertEqual(hero.count("View analysis"), 3)
-        self.assertNotIn("Mozzart", hero)
-        self.assertNotIn("market odds", hero)
+        self.assertIn('class="mp-top-badge"', html)
+        self.assertIn("Bet on Mozzart", html)
+        self.assertIn('rel="nofollow sponsored noopener"', html)
+

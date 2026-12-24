@@ -35,6 +35,7 @@ from .multibets import (
 )
 from . import live_service
 from . import multibet_service as mbs
+from . import calls as call_rules
 from .models import MultibetLeg
 from .forms import CustomUserCreationForm
 
@@ -486,6 +487,7 @@ def _annotate_fixture(f, now):
         "label": label, "conf": conf, "market_type": mtype, "fair_odds": fair,
         "price": price, "edge": edge,
         "is_value": edge is not None and edge >= VALUE_MIN_EDGE,
+        "is_top": bool(conf) and conf >= call_rules.min_confidence(),
         "state": state, "can_bet": state == "open",
         "hit": None,
     })
@@ -636,7 +638,7 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
         for key, label in MARKET_TABS
     ]
 
-    cache_key = f"predictions_list_v5_{tip_type}_{day_param}_{market_param}"
+    cache_key = f"predictions_list_v6_{tip_type}_{day_param}_{market_param}"
     fixtures = cache.get(cache_key)
     if fixtures is None:
         day_start = timezone.make_aware(datetime.combine(active_date, datetime.min.time()))
@@ -663,9 +665,6 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
             if market_param == "all":
                 # Always surface the highest-confidence tip for the match.
                 top_tip = _best_tip(match, tips)
-                # Floor: skip weak picks on the free list
-                if top_tip.confidence is not None and top_tip.confidence < 58:
-                    continue
                 fixtures.append({"match": match, "top_tip": top_tip, "tips_count": len(tips)})
                 continue
             top_tip = tips[0]

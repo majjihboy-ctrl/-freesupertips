@@ -183,6 +183,7 @@ class SweepTests(_Data):
         self.assertEqual(cache.get(md.SWEEP_KEY), "2026-01-01T00:00:00Z")
 
 
+@override_settings(TIP_HOLDS=True)
 class HoldTests(_Data):
     def setUp(self):
         super().setUp()

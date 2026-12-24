@@ -95,7 +95,7 @@ class PreviousDayResultsTests(TestCase):
                 self.assertTrue(any(leg["state"] == "lost" for leg in mb["legs"]))
         summary = response.context["summary"]
         self.assertEqual(summary["won"] + summary["lost"], n)
-        self.assertNotContains(response, "Place on Mozzart")
+        self.assertNotContains(response, "Bet on Mozzart")
         self.assertContains(response, "Rebuilt after the games")
         # saved, so the second view reads the same rows
         self.assertEqual(Multibet.objects.filter(day=self.yesterday, tab="banker").count(), n)

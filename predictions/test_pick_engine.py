@@ -101,7 +101,7 @@ class ChoiceTests(SimpleTestCase):
 class HomeLayoutTests(TestCase):
     def test_no_ad_banner_above_the_tips(self):
         html = self.client.get(reverse("home")).content.decode()
-        tips = html.find('class="mp-list-section"')
+        tips = html.find('class="mp-match-list"')
         self.assertGreater(tips, 0)
         self.assertNotIn("aff-frame", html[:tips])
 
