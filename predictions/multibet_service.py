@@ -231,9 +231,9 @@ def build_multibets(market_type=None, day=None, upcoming_only=True, tab=None):
     reconstruct past days)."""
     day = day or timezone.localdate()
     start, end = _day_bounds(day)
-    # all_objects: a tip held back from the single-tips list (pick_holds.py)
-    # still offers its match's other selections to the multibet builder.
-    qs = Prediction.all_objects.filter(
+    # The default manager hides held tips (pick_holds.py): a match whose page
+    # says "No tip" must not turn up on a slip.
+    qs = Prediction.objects.filter(
         source="bzzoiro", match__kickoff__gte=start, match__kickoff__lt=end,
     ).select_related("match", "match__home_team", "match__away_team")
     if upcoming_only:

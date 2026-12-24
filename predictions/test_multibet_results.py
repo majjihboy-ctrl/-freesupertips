@@ -11,6 +11,7 @@ from django.utils import timezone
 from . import multibet_service as mbs
 from .models import League, Match, Multibet, Prediction, Team
 from .test_accumulator_view import _markets
+from .test_utils import freeze_clock
 
 
 class GradingTests(SimpleTestCase):
@@ -156,6 +157,30 @@ class PreviousDayResultsTests(TestCase):
         self.client.get(reverse("accumulator"))
         frozen_after = list(Multibet.objects.filter(day=today, tab="banker").values_list("id", flat=True))
         self.assertEqual(frozen_before, frozen_after)
+
+
+class HeldTipMultibetTests(TestCase):
+    def test_match_with_a_held_tip_is_left_off_slips(self):
+        freeze_clock(self)
+        rng = random.Random(7)
+        league = League.objects.create(name="L", country="C")
+        for i in range(50):
+            home = Team.objects.create(name=f"H{i}", short_name=f"H{i:02d}", league=league)
+            away = Team.objects.create(name=f"A{i}", short_name=f"A{i:02d}", league=league)
+            match = Match.objects.create(
+                league=league, home_team=home, away_team=away, status="scheduled",
+                kickoff=timezone.now() + timedelta(hours=3, minutes=i),
+            )
+            Prediction.objects.create(
+                match=match, source="bzzoiro", tip_type="free", prediction="Home Win",
+                odds=decimal.Decimal("1.50"), confidence=70, markets=_markets(rng),
+            )
+        first = mbs.build_multibets(None, tab="banker")
+        used = {leg["match_id"] for mb in first for leg in mb["legs"]}
+        self.assertTrue(used)
+        Prediction.all_objects.filter(match_id__in=used).update(withheld=True)
+        after = mbs.build_multibets(None, tab="banker")
+        self.assertFalse(used & {leg["match_id"] for mb in after for leg in mb["legs"]})
 
 
 class ConcurrentSaveTests(TestCase):
