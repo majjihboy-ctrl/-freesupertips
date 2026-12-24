@@ -64,10 +64,27 @@ def _bucket(rows):
             "pct": round(hits / total * 100) if total else None}
 
 
+def _level_records(rows):
+    """Record per risk level, over every tip shown on the same matches."""
+    from . import bigger_odds, pick_engine
+    by_level = {key: [] for key, _name in bigger_odds.LEVELS}
+    for p, hit in rows:
+        by_level[bigger_odds.level_for(p.confidence)].append((p, hit))
+        home, away = p.match.home_team.name, p.match.away_team.name
+        for prefix in ("alt", "big"):
+            label = getattr(p, f"{prefix}_label")
+            if not label:
+                continue
+            cls = pick_engine.selection_class(getattr(p, f"{prefix}_market_type"), label, home, away)
+            by_level[bigger_odds.level_for(getattr(p, f"{prefix}_confidence"))].append(
+                (p, pick_engine.grade_class(cls, p.match.home_score, p.match.away_score)))
+    return [dict(_bucket(by_level[key]), key=key, label=name) for key, name in bigger_odds.LEVELS]
+
+
 def summary(days=DAYS):
     """The record, computed once and cached. Keys: tips, calls, by_market, days, floor."""
     floor = call_rules.min_confidence()
-    key = f"track_record_v3_{days}_{int(floor)}"
+    key = f"track_record_v5_{days}_{int(floor)}"
     cached = cache.get(key)
     if cached is not None:
         return cached
@@ -89,6 +106,7 @@ def summary(days=DAYS):
         "tips": _bucket(rows),
         "calls": _bucket([(p, h) for p, h in rows if (p.confidence or 0) >= floor]),
         "by_market": market_stats,
+        "levels": _level_records(rows),
         "latest": [p for p, _h in rows[:200]],
         "tip_count": len(rows),
     }

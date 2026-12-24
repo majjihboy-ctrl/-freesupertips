@@ -417,7 +417,7 @@ def sweep_odds(session, budget_seconds=20, full=False):
         cache.delete(SWEEP_LOCK)
 
 
-def backfill_odds(session, budget_seconds=8, horizon_hours=6, limit=40):
+def backfill_odds(session, budget_seconds=8, horizon_hours=36, limit=80):
     """Per-match fallback for games close to kickoff that the sweeps have not
     priced at all (e.g. a fixture added after the last full sweep)."""
     now = timezone.now()

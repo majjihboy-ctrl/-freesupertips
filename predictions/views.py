@@ -27,6 +27,7 @@ from django_ratelimit.decorators import ratelimit
 
 from .models import Prediction, Profile, Match, VIPCode
 from .market_picks import extract_market_candidates, edge_percent, is_credible_price, VALUE_MIN_EDGE
+from . import bigger_odds, pick_engine
 from .market_data import market_odds_for_leg
 from .league_order import league_sort_key, league_priority, TICKER_MAX_PRIORITY
 from .templatetags.predictions_extras import assign_codes
@@ -491,9 +492,37 @@ def _annotate_fixture(f, now):
         "state": state, "can_bet": state == "open",
         "hit": None,
     })
+    f["tips"] = _risk_rows(f, state)
     if state == "finished" and not override and match.home_score is not None and match.away_score is not None:
         _, f["hit"] = _grade_prediction(tip, match.home_score, match.away_score)
     return f
+
+
+def _risk_rows(f, state):
+    """The card's tips ordered low, medium, high risk."""
+    match, tip = f["match"], f["top_tip"]
+    home, away = match.home_team.name, match.away_team.name
+    main = {"label": f["label"], "conf": f["conf"], "market_type": f["market_type"],
+            "odds": f["price"] or f["fair_odds"], "real": bool(f["price"])}
+    rows = [main]
+    if not f.get("market_override"):
+        for prefix in ("alt", "big"):
+            label = getattr(tip, f"{prefix}_label")
+            if label:
+                rows.append({"label": label, "conf": getattr(tip, f"{prefix}_confidence"),
+                             "market_type": getattr(tip, f"{prefix}_market_type"),
+                             "odds": getattr(tip, f"{prefix}_odds"),
+                             "real": getattr(tip, f"{prefix}_real")})
+    names = dict(bigger_odds.LEVELS)
+    order = list(names)
+    for row in rows:
+        row["level"] = bigger_odds.level_for(row["conf"])
+        row["level_name"] = names[row["level"]]
+        row["hit"] = None
+        if state == "finished" and match.home_score is not None and match.away_score is not None:
+            cls = pick_engine.selection_class(row["market_type"], row["label"], home, away)
+            row["hit"] = pick_engine.grade_class(cls, match.home_score, match.away_score)
+    return sorted(rows, key=lambda r: order.index(r["level"]))
 
 
 _MARKET_TYPE_BY_PARAM = {
@@ -638,7 +667,7 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
         for key, label in MARKET_TABS
     ]
 
-    cache_key = f"predictions_list_v6_{tip_type}_{day_param}_{market_param}"
+    cache_key = f"predictions_list_v8_{tip_type}_{day_param}_{market_param}"
     fixtures = cache.get(cache_key)
     if fixtures is None:
         day_start = timezone.make_aware(datetime.combine(active_date, datetime.min.time()))
@@ -959,6 +988,7 @@ def results(request):
         "voids": rec["tips"]["voids"],
         "calls_record": rec["calls"],
         "calls_floor": rec["floor"],
+        "level_record": rec["levels"],
         "tip_count": rec["tip_count"],
         "lookback_days": lookback_days,
         "market_stats": market_stats,
@@ -1558,7 +1588,10 @@ def pick_report(request):
         days = max(14, min(int(request.GET.get("days", 120)), 365))
     except ValueError:
         days = 120
-    response = HttpResponse("\n".join(run_report(days)), content_type="text/plain; charset=utf-8")
+    from . import bzz_api
+    left = bzz_api.remaining()
+    quota = f"Bzzoiro requests left today: {left if left is not None else 'not reported yet'}"
+    response = HttpResponse("\n".join([quota, ""] + list(run_report(days))), content_type="text/plain; charset=utf-8")
     response["Cache-Control"] = "no-store"
     response["X-Robots-Tag"] = "noindex"
     return response

@@ -238,12 +238,12 @@ class HoldTests(_Data):
         self.assertEqual(pick_holds.evaluate_holds(), (1, 0))
         self.assertFalse(Prediction.objects.filter(pk=p.pk).exists())
 
-    def test_no_new_match_once_todays_list_is_set(self):
+    def test_late_match_is_added_without_touching_the_others(self):
         self.pick(self.match(5), confidence=66)
         pick_holds.evaluate_holds()
         late = self.pick(self.match(6), confidence=66)
-        self.assertEqual(pick_holds.evaluate_holds(), (1, 1))
-        self.assertEqual(Prediction.all_objects.get(pk=late.pk).withheld_reason, "late")
+        self.assertEqual(pick_holds.evaluate_holds(), (0, 2))
+        self.assertIsNotNone(Prediction.all_objects.get(pk=late.pk).locked_at)
 
     def test_list_is_decided_again_each_day(self):
         m = self.match(30, market_odds=self.blob(1.3, 3.6))

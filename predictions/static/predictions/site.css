@@ -841,3 +841,17 @@ main form + p a, main form ~ p a{display:inline-flex;align-items:center;min-heig
 .slip-bets a,.slip-bets button{flex:1;min-height:48px;display:flex;align-items:center;justify-content:center;border:0;border-radius:12px;background:var(--mp-emerald);color:#04130d;font-size:13px;font-weight:700;text-decoration:none}
 .slip .betslip-leg{flex-direction:row;justify-content:space-between;align-items:center;gap:10px}
 .slip .betslip-leg-info{min-width:0;flex:1}
+.mp-levels{display:flex;gap:8px;margin:0 0 14px;overflow-x:auto}
+.mp-levels button{flex:1;white-space:nowrap;padding:8px 12px;border:1px solid #1e293b;border-radius:999px;background:transparent;color:#94a3b8;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.mp-levels button.is-active{background:#1e293b;color:#f8fafc}
+.mp-tip-line + .mp-tip-line{margin-top:-4px}
+.mp-level{flex:none;width:40px;text-align:center;font-size:11px;font-weight:700;border:1px solid currentColor;border-radius:6px;padding:2px 0}
+.mp-level-low{color:#34d399}
+.mp-level-medium{color:#fbbf24}
+.mp-level-high{color:#f87171}
+.mp-tip-line .mp-tip-pick{color:#f1f5f9}
+.mp-hit.is-won{color:#34d399}
+.mp-hit.is-lost{color:#f87171}
+[data-match-row][hidden],[data-league-section][hidden],.mp-tip-line[hidden]{display:none}
+.mp-tip[data-view="medium"] .mp-match-top,.mp-tip[data-view="high"] .mp-match-top{visibility:hidden}
+.mp-tip.is-top[data-view="medium"],.mp-tip.is-top[data-view="high"]{border-color:#1e293b}

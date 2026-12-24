@@ -16,18 +16,17 @@ yet, or a price that can't be trusted:
 A held tip is hidden everywhere and not counted in the record. Before match
 day the decision is re-made on every odds sweep. On match day (local time)
 the day's list is decided once and then locked, so a visitor who comes back
-sees the same matches and picks: nothing is hidden or released after that, the
-import no longer rewrites the pick, and a tip that first shows up later the
-same day is held as "late". The price checks are off by default (every match gets a tip); set
+sees the same picks: nothing is hidden or released after that and the import no
+longer rewrites the pick. A match that first shows up later the same day is
+added without touching the others. The price checks are off by default (every match gets a tip); set
 TIP_HOLDS=True to switch them on.
 """
-from datetime import timedelta
-
 from django.conf import settings
 from django.utils import timezone
 
 from . import market_data as md
 from . import pick_engine as pe
+from . import bigger_odds
 from .models import Prediction
 
 MIN_BOOKS = 5
@@ -84,24 +83,18 @@ def evaluate_holds():
     qs = list(Prediction.all_objects
               .filter(source="bzzoiro", match__kickoff__gt=now)
               .select_related("match__home_team", "match__away_team"))
-    day_start = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
-    list_is_set = Prediction.all_objects.filter(
-        source="bzzoiro", locked_at__gte=day_start,
-        match__kickoff__gte=day_start, match__kickoff__lt=day_start + timedelta(days=1),
-    ).exists()
-
+    stats = pe.load_stats()
     changed, visibility_changed, held, published = [], False, 0, 0
     for p in qs:
         if not is_locked(p):
+            # Decided together with the main tip, and frozen with it.
+            big_changed = bigger_odds.apply(p, stats)
             match_day = timezone.localdate(p.match.kickoff) == today
-            if match_day and list_is_set:
-                reasons = ["late"]
-            else:
-                reasons = hold_reasons(p) if enabled else []
+            reasons = hold_reasons(p) if enabled else []
             withheld, reason = bool(reasons), ",".join(reasons)
             differs = (p.withheld, p.withheld_reason) != (withheld, reason)
-            if differs or match_day:
-                visibility_changed = visibility_changed or p.withheld != withheld
+            if differs or match_day or big_changed:
+                visibility_changed = visibility_changed or p.withheld != withheld or big_changed
                 p.withheld, p.withheld_reason = withheld, reason
                 if match_day:
                     p.locked_at = now
@@ -109,7 +102,7 @@ def evaluate_holds():
         held += p.withheld
         published += not p.withheld
     if changed:
-        Prediction.all_objects.bulk_update(changed, ["withheld", "withheld_reason", "locked_at"])
+        Prediction.all_objects.bulk_update(changed, ["withheld", "withheld_reason", "locked_at", *bigger_odds.FIELDS])
     if visibility_changed:
         _clear_page_caches()
     return held, published

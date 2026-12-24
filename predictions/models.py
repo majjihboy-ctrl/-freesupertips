@@ -223,6 +223,18 @@ class Prediction(models.Model):
     # is neither hidden, released nor rewritten. Nullable, so an older release
     # can keep inserting rows while a new one migrates.
     locked_at = models.DateTimeField(null=True, blank=True)
+    # Extra tips by risk level (predictions/bigger_odds.py): "alt" is the other
+    # of low / medium, "big" the high-risk one at 2.00+.
+    alt_label = models.CharField(max_length=100, blank=True, default="", db_default="")
+    alt_market_type = models.CharField(max_length=20, blank=True, default="", db_default="")
+    alt_confidence = models.PositiveSmallIntegerField(null=True, blank=True)
+    alt_odds = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+    alt_real = models.BooleanField(default=False, db_default=False)
+    big_label = models.CharField(max_length=100, blank=True, default="", db_default="")
+    big_market_type = models.CharField(max_length=20, blank=True, default="", db_default="")
+    big_confidence = models.PositiveSmallIntegerField(null=True, blank=True)
+    big_odds = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+    big_real = models.BooleanField(default=False, db_default=False)
     # Already added to the permanent CalibrationCell totals.
     calibrated = models.BooleanField(default=False, db_default=False, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)

@@ -77,3 +77,28 @@ document.addEventListener('click',function(event){var button=event.target.closes
     fetch(url, { credentials: 'same-origin', keepalive: true }).catch(function () {});
   }, 3000);
 })();
+
+// Risk level filter: hide other levels, then cards and leagues left empty.
+(function () {
+  var bar = document.querySelector("[data-level-filter]");
+  if (!bar) return;
+  bar.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-level-btn]");
+    if (!button) return;
+    var level = button.getAttribute("data-level-btn");
+    bar.querySelectorAll("button").forEach(function (b) { b.classList.toggle("is-active", b === button); });
+    document.querySelectorAll("[data-match-row]").forEach(function (card) {
+      var shown = 0;
+      card.querySelectorAll("[data-level]").forEach(function (row) {
+        row.hidden = level !== "all" && row.getAttribute("data-level") !== level;
+        if (!row.hidden) shown += 1;
+      });
+      card.hidden = !shown;
+      // "Top pick" and "+Value" describe the low / main tips, not the others.
+      card.setAttribute("data-view", level);
+    });
+    document.querySelectorAll("[data-league-section]").forEach(function (section) {
+      section.hidden = !section.querySelector("[data-match-row]:not([hidden])");
+    });
+  });
+})();
