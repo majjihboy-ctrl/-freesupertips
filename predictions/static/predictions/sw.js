@@ -1,18 +1,7 @@
-const CACHE_NAME = 'matchday-v6';
-// '/' is intentionally excluded: it renders per-user content (login
-// state, VIP badge), so it must never be served from a stale cache.
-const urlsToCache = [
-    '/static/predictions/site.css',
-    '/static/predictions/app.js'
-];
+const CACHE_NAME = 'matchday-v7';
 
 self.addEventListener('install', function(event) {
     self.skipWaiting();
-    event.waitUntil(
-        caches.open(CACHE_NAME).then(function(cache) {
-            return cache.addAll(urlsToCache);
-        })
-    );
 });
 
 self.addEventListener('activate', function(event) {
@@ -48,25 +37,25 @@ self.addEventListener('fetch', function(event) {
         );
         return;
     }
+    // Only our own versioned files (/static/...?v=<hash>) are cached: a changed
+    // file has a new address, so a cached copy can never be out of date. Live
+    // scores, the API and everything else always go straight to the network.
+    var url = new URL(event.request.url);
+    if (event.request.method !== 'GET' || url.origin !== self.location.origin ||
+        url.pathname.indexOf('/static/') !== 0 || !url.searchParams.has('v')) return;
     event.respondWith(
         caches.open(CACHE_NAME).then(function(cache) {
             return cache.match(event.request).then(function(cached) {
-                // Always refresh the cache in the background, even when we
-                // have a cached copy to serve immediately. This is what
-                // keeps static assets from going permanently stale after a
-                // deploy -- previously, a cache hit meant the network was
-                // never touched again until CACHE_NAME changed by hand.
-                var networkUpdate = fetch(event.request).then(function(response) {
+                return cached || fetch(event.request).then(function(response) {
                     if (response && response.ok) {
-                        cache.put(event.request, response.clone());
+                        var copy = response.clone();
+                        // Drop older versions of the same file.
+                        cache.delete(event.request, { ignoreSearch: true }).then(function() {
+                            return cache.put(event.request, copy);
+                        });
                     }
                     return response;
-                }).catch(function() {
-                    // Network unavailable -- fall back to whatever's cached,
-                    // or a clean 504 rather than an uncaught rejection.
-                    return cached || new Response('', { status: 504, statusText: 'Network error' });
                 });
-                return cached || networkUpdate;
             });
         })
     );

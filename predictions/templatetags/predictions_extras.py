@@ -1,6 +1,8 @@
 from django import template
 from django.urls import reverse
 import hashlib
+from functools import lru_cache
+from django.conf import settings
 import unicodedata
 from django.templatetags.static import static as _static
 import re
@@ -346,6 +348,21 @@ def canonical_url(context):
 AFFILIATE_LINKS = {
     "mozzart": "https://record.mozzartaffiliates.com/_tmfJx4j5s0VPLtADCBD7VGNd7ZgqdRLk/1/",
 }
+
+
+@lru_cache(maxsize=None)
+def _file_version(path):
+    try:
+        return hashlib.md5((settings.BASE_DIR / "predictions" / "static" / path).read_bytes()).hexdigest()[:10]
+    except OSError:
+        return "0"
+
+
+@register.simple_tag
+def static_v(path):
+    """Static URL that changes when the file does, so no browser keeps using an
+    old stylesheet or script after a deploy."""
+    return f"{_static(path)}?v={_file_version(path)}"
 
 
 @register.simple_tag

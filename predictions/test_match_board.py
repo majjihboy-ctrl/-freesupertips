@@ -80,3 +80,15 @@ class MatchPageTests(TestCase):
         self.assertContains(r, "Raja to win")
         self.assertContains(r, "Bet on Mozzart")
         self.assertEqual(_result(r.context["board"])["home"], 40)
+
+
+class AssetVersionTests(TestCase):
+    def test_styles_and_scripts_carry_a_version(self):
+        html = self.client.get("/").content.decode()
+        for name in ("site.css", "app.js", "matchpro.js"):
+            self.assertRegex(html, r"predictions/%s\?v=[0-9a-f]{10}" % name.replace(".", r"\."))
+
+    def test_service_worker_only_caches_versioned_static_files(self):
+        js = self.client.get("/sw.js").content.decode()
+        self.assertIn("searchParams.has('v')", js)
+        self.assertNotIn("addAll", js)
