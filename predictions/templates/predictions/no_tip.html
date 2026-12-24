@@ -1,0 +1,11 @@
+{% extends "predictions/base.html" %}
+{% block title %}{{ match }} — MatchPro{% endblock %}
+{% block extra_head %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<h1 class="page-title">{{ match.home_team }} vs {{ match.away_team }}</h1>
+<div class="empty-cell">
+    <div class="empty-title">No tip for this match</div>
+    <div class="empty-sub">It did not pass our checks, so it is not published or counted in the record.</div>
+    <a href="{% url 'home' %}">See today's tips</a>
+</div>
+{% endblock %}

@@ -11,7 +11,7 @@
 <h1 class="page-title">
     Daily Multibets
     {% if multibets %}
-    <span class="acca-fold-badge">{{ multibets|length }} MULTIBET{{ multibets|length|pluralize }}</span>
+    <span class="acca-fold-badge">{{ multibets|length }} MULTIBET{{ multibets|length|pluralize:"S" }}</span>
     {% endif %}
 </h1>
 <p class="acca-sub">{% if tier %}{{ tier.blurb }} · one pick per match · built from probability, not from an odds target{% else %}Retired tab (history only){% endif %}</p>

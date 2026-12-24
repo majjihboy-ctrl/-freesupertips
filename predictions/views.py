@@ -813,6 +813,9 @@ def match_page(request, match_id, slug=""):
 def _render_match(request, match, tip_type):
     predictions = list(match.predictions.filter(tip_type=tip_type).order_by("-created_at"))
     if not predictions:
+        if Prediction.all_objects.filter(match=match, tip_type=tip_type, withheld=True).exists():
+            # Saved and shared links still work; the held pick is not shown.
+            return render(request, "predictions/no_tip.html", {"match": match})
         raise Http404("No tips for this match.")
 
     board = []

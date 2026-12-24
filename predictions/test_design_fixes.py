@@ -7,6 +7,7 @@ from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from predictions import track_record
 from predictions.models import League, Match, Prediction, Team
 from predictions.templatetags.predictions_extras import assign_codes, badge_candidates, pick_label
 from predictions.test_utils import freeze_clock
@@ -132,6 +133,9 @@ class HomeDesignTests(TestCase):
 
     def test_default_filter_is_65_with_a_select_not_49_chips(self):
         self._fixture(self.big, "Home 0", "Away 0", 80)
+        for n in range(1, 6):   # the league menu appears from six leagues up
+            league = League.objects.create(name=f"League {n}", country="X")
+            self._fixture(league, f"H{n}", f"A{n}", 80)
         html = self._html()
         # matchpro.js starts at 65%; the chips and the hidden-count note must exist
         self.assertIn('id="mp-confidence-filter"', html)
@@ -170,3 +174,39 @@ class HonestyAndChromeTests(TestCase):
         self.client.force_login(u)
         html = self.client.get(reverse("home")).content.decode()
         self.assertIn('href="%s">Profile</a>' % reverse("profile"), html)
+
+
+class SmallBugTests(TestCase):
+    def setUp(self):
+        freeze_clock(self)
+        cache.clear()
+        self.league = League.objects.create(name="Premier League", country="England")
+        self.n = 0
+
+    def _tip(self, hours, **match_kw):
+        self.n += 1
+        h = Team.objects.create(name=f"Home {self.n}", short_name="HOM", league=self.league)
+        a = Team.objects.create(name=f"Away {self.n}", short_name="AWY", league=self.league)
+        match_kw.setdefault("status", "scheduled")
+        m = Match.objects.create(league=self.league, home_team=h, away_team=a,
+                                 kickoff=timezone.now() + timedelta(hours=hours), **match_kw)
+        p = Prediction.objects.create(match=m, source="bzzoiro", prediction="Over 1.5 Goals",
+                                      market_type="over_under", odds=decimal.Decimal("1.30"), confidence=80)
+        return m, p
+
+    def test_result_dated_in_the_future_is_not_in_the_record(self):
+        self._tip(24 * 100, status="finished", home_score=1, away_score=0)
+        self.assertEqual(track_record.summary()["tip_count"], 0)
+
+    def test_held_tip_page_explains_instead_of_404(self):
+        m, p = self._tip(3)
+        Prediction.all_objects.filter(pk=p.pk).update(withheld=True)
+        r = self.client.get(m.get_absolute_url())
+        self.assertContains(r, "No tip for this match")
+        self.assertNotContains(r, "Over 1.5")
+
+    def test_counts_and_league_menu_match_the_day(self):
+        self._tip(3)
+        r = self.client.get("/")
+        self.assertContains(r, "1 fixture ·")
+        self.assertNotContains(r, "More leagues")

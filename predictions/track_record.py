@@ -37,9 +37,11 @@ def graded_tips(days=DAYS):
     from .models import Prediction
     from .views import _grade_prediction
 
-    since = timezone.now() - timedelta(days=days)
+    now = timezone.now()
+    since = now - timedelta(days=days)
     qs = (Prediction.objects
           .filter(source="bzzoiro", match__status="finished", match__kickoff__gte=since,
+                  match__kickoff__lte=now,   # a "result" dated ahead is bad data
                   match__home_score__isnull=False, match__away_score__isnull=False)
           .exclude(market_type="corners")
           .select_related("match", "match__league", "match__home_team", "match__away_team")
