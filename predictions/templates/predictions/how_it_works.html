@@ -17,8 +17,7 @@
   <p><strong>Fair odds</strong> are simply 100 divided by the win probability: the price at which the pick would break even if the model were right. They are not a bookmaker's price. <strong>Market odds</strong> are the consensus bookmaker price we fetch for the same selection when it is available. Your bookmaker's price will differ, so always check it before you bet.</p>
 
   <h2>Money picks and tax</h2>
-  <p>In Kenya 5% is taken from what you deposit and another 5% from what the bookmaker pays you. A bet only breaks even over time when <em>chance × odds</em> is at least {{ money.need }}. Depositing KSh {{ money.stake }} for one winning bet gives you back:</p>
-  <p>{% for odds, back in money.example %}odds {{ odds|floatformat:2 }} = <strong>KSh {{ back }}</strong>{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+  <p>In Kenya 5% is taken from what you deposit and another 5% from what the bookmaker pays you. A bet only breaks even over time when <em>chance × odds</em> is at least {{ tax_line }}.</p>
   <p>Money picks have odds from 1.80 to 3.50. If nothing beats the tax on a day, the closest pick is shown and marked “Below tax line”. “Lowest odds” is the smallest price worth taking: if your bookmaker pays less, skip the bet. Odds under 1.20 are not listed. These picks lose often, and nothing here is guaranteed to make a profit.</p>
 
   <h2>Multibets</h2>

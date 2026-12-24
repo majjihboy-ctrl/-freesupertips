@@ -3,7 +3,6 @@ from datetime import timedelta
 from io import StringIO
 from unittest import mock
 
-from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -16,12 +15,6 @@ from predictions.test_utils import freeze_clock
 
 
 class TaxTests(SimpleTestCase):
-    def test_take_home_after_both_taxes(self):
-        self.assertEqual(money.take_home(1.09), 984)      # a winning 1.09 bet still loses money
-        self.assertEqual(money.take_home(2.32), 2094)
-        self.assertEqual(money.profit(2.0, True), 805)
-        self.assertEqual(money.profit(2.0, False), -1000)
-        self.assertLess(money.profit(2.0, None), 0)       # a void still pays the tax
 
     def test_break_even_line(self):
         self.assertAlmostEqual(money.MIN_RETURN * money.KEEP, 1)
@@ -61,7 +54,9 @@ class MoneyPickTests(MoneyBase):
         self.match(50, 2.05)
         rows = money.picks_for(timezone.localdate())
         self.assertEqual([r["beats_tax"] for r in rows], [False])
-        self.assertContains(self.client.get("/"), "Below tax line")
+        m = Match.objects.get()
+        self.assertContains(self.client.get(m.get_absolute_url()), "Below tax line")
+        self.assertContains(self.client.get("/football-tips/money-picks/"), m.get_absolute_url())
 
     def test_no_bookmaker_price_still_gives_a_marked_pick(self):
         self.match(48, None)
@@ -93,21 +88,10 @@ class MoneyPickTests(MoneyBase):
         self.assertEqual(len(money.picks_for(timezone.localdate() + timedelta(days=1))), 1)
         self.assertFalse(MoneyPick.objects.exists())
 
-    def test_running_profit_is_for_the_owner_only(self):
-        m = self.match(50, 2.40)
-        money.save_today()
-        Match.objects.filter(pk=m.pk).update(status="finished", home_score=2, away_score=0)
-        self.assertEqual(money.running_profit()["profit"], 1166)
-        self.assertNotContains(self.client.get("/"), "Your last 30 days")
-        self.client.force_login(get_user_model().objects.create_user("boss", password="x", is_staff=True))
-        self.assertContains(self.client.get("/"), "+KSh 1,166")
-
     def test_match_page_and_home_card_carry_the_pick(self):
         m = self.match(50, 2.40)
         money.save_today()
-        home = self.client.get("/")
-        self.assertContains(home, "Beats tax")
-        self.assertEqual(home.content.decode().count(m.get_absolute_url()), 1)   # not listed twice
+        self.assertContains(self.client.get("/"), "Pick of the day")
         page = self.client.get(m.get_absolute_url())
         self.assertContains(page, "Money pick")
         self.assertEqual(page.context["board"]["result"][0]["pct"], 50)
@@ -155,6 +139,7 @@ class NoStatisticsTests(MoneyBase):
             self.assertRedirects(self.client.get(url), "/")
         for url in ("/", "/accumulator/", "/how-it-works/", "/football-tips/tomorrow/"):
             html = self.client.get(url).content.decode()
+            self.assertNotRegex(html, r"KSh|pays \d")          # no money amounts or profit
             self.assertIsNone(re.search(r"tips won|hit rate|public record|graded in public|/results/", html, re.I), url)
 
 
@@ -185,7 +170,7 @@ class EveryFixtureTests(MoneyBase):
         Match.objects.filter(external_id="900").update(
             market_odds={"odds": {"home_win": 2.1, "draw": 3.0, "away_win": 3.6}})
         html = self.client.get("/").content.decode()
-        self.assertIn("Gor Mahia vs AFC Leopards", html)
+        self.assertIn("Gor Mahia", html)
         self.assertIn("<b>2.10</b>", html)
 
     def test_nested_fields_and_moved_kickoff(self):

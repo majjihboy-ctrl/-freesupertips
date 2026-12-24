@@ -1,0 +1,17 @@
+{% load predictions_extras %}
+<div class="mp-days" role="tablist" aria-label="Filter by date">{% for tab in day_tabs %}<a class="mp-day{% if tab.active %} is-active{% endif %}" href="{{ tab.url }}">{{ tab.label }}</a>{% endfor %}</div>
+<div class="ml-markets" role="tablist" aria-label="Filter by bet">{% for tab in market_tabs %}<a class="ml-market{% if tab.active %} is-active{% endif %}" href="{{ tab.url }}">{{ tab.label }}</a>{% endfor %}</div>
+{% if day_pick %}{% with p=day_pick match=day_pick.match %}<a class="ml-pick" href="{{ match.get_absolute_url }}" data-tip="{{ match.id }}|{{ p.label }}" data-state="{{ p.state }}">
+<span class="ml-pick-top"><b>Pick of the day</b><span class="mp-row-status" data-live-status>{% include "predictions/_state.html" with state=p.state %}</span></span>
+<span class="ml-pick-teams"><span>{% include "predictions/_crest.html" with team=match.home_team code="" %}<strong>{{ match.home_team }}</strong></span><i>vs</i><span>{% include "predictions/_crest.html" with team=match.away_team code="" %}<strong>{{ match.away_team }}</strong></span></span>
+<span class="ml-pick-tip"><strong>{{ p.label|pick_label:match }}{% include "predictions/_hit.html" with hit=p.hit %}</strong><b class="tabular-nums">{% if not p.real %}~{% endif %}{{ p.odds|odds2 }}</b></span></a>{% endwith %}{% endif %}
+<div class="ml-groups">
+{% for group in groups %}<details class="ml-group"{% if forloop.counter <= 10 %} open{% endif %} data-league-group><summary>{% if group.league|league_logo_url %}<img src="{{ group.league|league_logo_url }}" alt="" width="22" height="22" loading="lazy" onerror="this.remove()">{% endif %}<span class="ml-league">{{ group.league.name }}{% if group.league.is_womens %} <b class="mp-women-tag">Women</b>{% endif %}</span><span class="ml-count">{{ group.rows|length }}</span></summary>
+{% for row in group.rows %}{% with match=row.match tip=row.tip %}<{% if tip %}a href="{{ match.get_absolute_url }}"{% else %}div{% endif %} class="ml-row" data-match-row data-tip="{{ match.id }}|{{ tip.label }}" data-state="{{ row.state }}">
+<span class="ml-when"><b class="tabular-nums">{{ match.kickoff|date:"H:i" }}</b>{% if row.state != "open" %}<span class="mp-row-status" data-live-status>{% include "predictions/_state.html" with state=row.state %}</span>{% endif %}</span>
+<span class="ml-main"><span class="ml-team">{% include "predictions/_crest.html" with team=match.home_team code=row.home_code %}<span>{{ match.home_team }}</span></span><span class="ml-team">{% include "predictions/_crest.html" with team=match.away_team code=row.away_code %}<span>{{ match.away_team }}</span></span></span>
+{% if tip %}<span class="ml-tip"><strong>{{ tip.label|pick_label:match }}{% include "predictions/_hit.html" with hit=tip.hit %}</strong>{% if tip.odds %}<b class="tabular-nums" title="{% if tip.real %}Bookmaker odds{% else %}Model price, not a bookmaker's{% endif %}">{% if not tip.real %}~{% endif %}{{ tip.odds|odds2 }}</b>{% endif %}</span>{% elif row.prices %}<span class="ml-prices tabular-nums">{% for o in row.prices %}<span><i>{% cycle "1" "X" "2" %}</i> <b>{{ o|odds2 }}</b></span>{% endfor %}</span>{% endif %}
+</{% if tip %}a{% else %}div{% endif %}>{% endwith %}{% endfor %}</details>
+{% empty %}<div class="mp-empty"><strong>No matches {% if market_param != "all" %}for this bet{% else %}on this day{% endif %}</strong><span>Try another day or bet.</span></div>{% endfor %}
+</div>
+{% include "predictions/_affiliate.html" with variant="strip" %}

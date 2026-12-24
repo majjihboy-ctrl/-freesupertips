@@ -43,13 +43,14 @@ document.addEventListener('click',function(event){var button=event.target.closes
           var t = data.tips[row.getAttribute('data-tip')];
           if (!t || !t.score) return true;
           var el = statusFor(row);
+          var tight = row.classList.contains('ml-row');   // score only: the column is narrow
           el.classList.remove('is-won', 'is-lost', 'is-winning', 'is-losing');
           if (t.final) {
-            el.textContent = 'FT ' + t.score + (WORDS[t.state] ? ' · ' + WORDS[t.state] : '');
+            el.textContent = 'FT ' + t.score + (WORDS[t.state] && !tight ? ' · ' + WORDS[t.state] : '');
             if (t.state === 'won' || t.state === 'lost') el.classList.add('is-' + t.state);
             return false;
           }
-          el.textContent = 'LIVE ' + t.score + (t.minute ? ' · ' + t.minute + "'" : '');
+          el.textContent = 'LIVE ' + t.score + (t.minute && !tight ? ' · ' + t.minute + "'" : '');
           if (t.state === 'winning' || t.state === 'losing') el.classList.add('is-' + t.state);
           return true;
         });

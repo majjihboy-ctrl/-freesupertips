@@ -1,9 +1,8 @@
 {% extends "predictions/base.html" %}
-{% load humanize predictions_extras %}
 {% load static predictions_extras %}
 
 {% block title %}Daily Multibets — MatchPro{% endblock %}
-{% block meta_desc %}Football multibets at combined odds of 10 and more, with what KSh 1,000 pays after Kenyan tax.{% endblock %}
+{% block meta_desc %}Football multibets at combined odds of 10 and more.{% endblock %}
 
 {% block top_banner %}{% endblock %}
 
@@ -68,7 +67,7 @@
         </div>
         {% endfor %}
     </div>
-    <dl class="mn-nums slip-nums"><div><dt>Our chance</dt><dd class="tabular-nums">{{ mb.combined_probability|floatformat:0 }}%</dd></div><div><dt>Lowest odds</dt><dd class="tabular-nums">{{ mb.after_tax.lowest|odds2 }}</dd></div><div><dt>1,000 pays</dt><dd class="tabular-nums">{{ mb.after_tax.back|intcomma }}</dd></div></dl>
+    <dl class="mn-nums slip-nums"><div><dt>Our chance</dt><dd class="tabular-nums">{{ mb.combined_probability|floatformat:0 }}%</dd></div><div><dt>Lowest odds</dt><dd class="tabular-nums">{{ mb.after_tax.lowest|odds2 }}</dd></div><div><dt>Matches</dt><dd class="tabular-nums">{{ mb.legs|length }}</dd></div></dl>
     <p class="slip-flag">{% if mb.risk.expected %}<span class="slip-hint">Wins {{ mb.risk.expected }}</span>{% endif %}<span class="mn-flag{% if not mb.after_tax.beats_tax %} is-weak{% endif %}">{% if mb.after_tax.beats_tax %}Beats tax{% else %}Below tax line{% endif %}</span></p>
     {% if is_past and is_admin %}
     {% if mb.source == "reconstructed" %}<p class="betslip-legal">Rebuilt after the games from the day’s pre-match model data with the same rules; not necessarily the exact multibets shown that day.</p>{% endif %}

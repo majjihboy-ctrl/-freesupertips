@@ -37,7 +37,7 @@
     <h3 class="profile-section-title">Account</h3>
     <div class="profile-actions">
         <a href="{% url 'password_change' %}" class="profile-action">Change Password</a>
-        <a href="{% url 'home' %}" class="profile-action">Money picks and profit</a>
+        <a href="{% url 'home' %}" class="profile-action">Tips</a>
         {% if user.is_staff %}
         <a href="/admin/" class="profile-action">Admin</a>
         {% endif %}

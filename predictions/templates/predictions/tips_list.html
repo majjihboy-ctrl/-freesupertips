@@ -6,22 +6,6 @@
 {% block og_desc %}{% if page_desc %}{{ page_desc }}{% else %}Football tips with model probabilities.{% endif %}{% endblock %}
 
 {% block content %}
-<h1 class="page-title">{% if page_h1 %}{{ page_h1 }}{% else %}Football predictions — {{ active_date|date:"D, M jS, Y" }}{% endif %}</h1>
-
-<div class="mp-days" role="tablist" aria-label="Filter by date">{% for tab in day_tabs %}<a class="mp-day{% if tab.active %} is-active{% endif %}" href="{{ tab.url }}">{{ tab.label }}</a>{% endfor %}</div>
-
-{% if market_param != "all" %}<div class="day-tabs-wrap">
-    <div class="day-tabs" role="tablist" aria-label="Filter tips by market">
-        {% for tab in market_tabs %}
-        <a href="{{ tab.url }}"
-           class="day-tab{% if tab.active %} is-active{% endif %}"
-           role="tab"
-           aria-selected="{% if tab.active %}true{% else %}false{% endif %}">{{ tab.label }}</a>
-        {% endfor %}
-    </div>
-</div>{% endif %}
-{% include "predictions/_money_picks.html" %}
-<div class="mp-match-list">
-{% include "predictions/_fixture_cards.html" %}
-</div>
+<h1 class="mp-sr">{% if page_h1 %}{{ page_h1 }}{% else %}Football predictions — {{ active_date|date:"D, M jS, Y" }}{% endif %}</h1>
+{% include "predictions/_match_list.html" %}
 {% endblock %}

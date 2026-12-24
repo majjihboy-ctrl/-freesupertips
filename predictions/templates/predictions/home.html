@@ -1,11 +1,9 @@
 {% extends "predictions/base.html" %}
 {% load predictions_extras %}
-{% block title %}MatchPro — Football picks that count the tax{% endblock %}
+{% block title %}MatchPro — Football predictions for every league{% endblock %}
 {% block meta_desc %}Today's football predictions with the chance and bookmaker odds for every tip.{% endblock %}
 {% block og_title %}MatchPro — football tips{% endblock %}{% block og_desc %}Model probabilities compared with bookmaker odds.{% endblock %}{% block top_banner %}{% endblock %}
 {% block content %}
-<h1 class="mp-sr">Today's money picks and football tips</h1>
-<div class="mp-days" role="tablist" aria-label="Filter by date">{% for tab in day_tabs %}<a class="mp-day{% if tab.active %} is-active{% endif %}" href="{{ tab.url }}">{{ tab.label }}</a>{% endfor %}</div>
-{% include "predictions/_money_picks.html" %}
-<div class="mp-match-list">{% include "predictions/_fixture_cards.html" %}</div>
+<h1 class="mp-sr">Football predictions today</h1>
+{% include "predictions/_match_list.html" %}
 {% endblock %}

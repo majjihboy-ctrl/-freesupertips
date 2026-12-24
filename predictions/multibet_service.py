@@ -420,11 +420,11 @@ def risk_profile(probability, n_legs):
 
 
 def _after_tax(legs, probability):
-    """What KSh 1,000 on this multibet pays after tax, at the odds shown."""
+    """Whether the odds shown are worth the chance once tax is counted."""
     from . import money
     info = price_info(legs, probability)
     odds, chance = info["headline"], float(probability or 0)
-    return {"back": money.take_home(odds) if odds else None, "lowest": money.lowest_odds(chance),
+    return {"lowest": money.lowest_odds(chance),
             "beats_tax": money.beats_tax(chance, odds, info["basis"] == "market")}
 
 

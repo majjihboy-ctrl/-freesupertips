@@ -986,3 +986,51 @@ main form + p a, main form ~ p a{display:inline-flex;align-items:center;min-heig
 .slip-flag{margin-bottom:14px}
 .slip-flag{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .slip-hint{color:#a3b2c5;font-size:13px}
+
+/* ---- league-by-league match list ---- */
+.mp-days{padding-bottom:10px}
+.ml-markets{display:flex;gap:8px;overflow-x:auto;padding:0 0 14px;scrollbar-width:none}
+.ml-markets::-webkit-scrollbar{display:none}
+.ml-market{flex:none;display:flex;align-items:center;min-height:38px;padding:0 14px;border:1px solid var(--mp-border);border-radius:999px;color:#a3b2c5;font-size:13px;font-weight:600;white-space:nowrap}
+.ml-market:hover{color:#f1f5f9}
+.ml-market.is-active{background:#1e293b;border-color:#34d39966;color:#6ee7b7}
+.ml-pick{display:grid;gap:14px;margin-bottom:16px;padding:16px;border:1px solid #10b98155;border-radius:16px;background:linear-gradient(160deg,#12332a,var(--mp-surface) 70%);color:#f1f5f9}
+.ml-pick-top{display:flex;justify-content:space-between;color:#6ee7b7;font-size:13px}
+.ml-pick-teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;text-align:center}
+.ml-pick-teams>span{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;font-size:15px;overflow-wrap:anywhere}
+.ml-pick-teams i{color:#8494aa;font-style:normal;font-size:13px}
+.ml-pick .pod-logo,.ml-pick .pod-badge{width:44px;height:44px;background-color:transparent}
+.ml-pick-tip,.ml-tip{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ml-pick-tip{padding:12px 14px;border-radius:12px;background:#0b1220b3;font-size:16px}
+.ml-pick-tip>b{color:#34d399;font-size:22px;font-weight:800}
+.ml-groups{display:grid;gap:12px;margin-bottom:20px}
+.ml-group{border:1px solid var(--mp-border);border-radius:14px;background:var(--mp-surface);overflow:hidden}
+.ml-group summary{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 14px;background:#0f2a22;color:#e2f5ec;font-size:14px;font-weight:700;cursor:pointer;list-style:none}
+.ml-group summary::-webkit-details-marker{display:none}
+.ml-group summary::after{content:"";width:7px;height:7px;margin:-3px 3px 0 2px;border:solid #6ee7b7;border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}
+.ml-group[open] summary::after{margin-top:3px;transform:rotate(-135deg)}
+.ml-group summary img{flex:none;width:22px;height:22px;object-fit:contain}
+.ml-league{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ml-count{color:#8fb8a8;font-size:12px}
+.ml-row{display:grid;grid-template-columns:58px minmax(0,1fr);gap:10px 8px;padding:13px 14px;border-top:1px solid var(--mp-border);color:#f1f5f9}
+a.ml-row:hover{background:#162033}
+.ml-when{display:flex;flex-direction:column;gap:3px;justify-content:center;font-size:14px}
+.ml-when .mp-row-status{font-size:11px;white-space:nowrap}
+.ml-main{display:grid;gap:7px;min-width:0}
+.ml-team{display:flex;align-items:center;gap:9px;min-width:0;font-size:15px;font-weight:600}
+.ml-team>span:last-child{overflow-wrap:anywhere}
+.ml-team .pod-logo,.ml-team .pod-badge{flex:none;width:22px;height:22px;background-color:transparent}
+.ml-team .pod-badge{font-size:7px}
+.ml-tip,.ml-prices{grid-column:1/-1;min-height:40px;padding:0 12px;border-radius:10px;background:#0b1220;font-size:14px}
+.ml-tip strong{min-width:0;overflow-wrap:anywhere;color:#d1fae5}
+.ml-tip>b{color:#34d399;font-size:16px}
+.ml-prices{display:grid;grid-template-columns:repeat(3,1fr);align-items:center;color:#a3b2c5;text-align:center}
+[data-state="live"] .mp-row-status{color:#f87171}
+.mx-card.is-money .mn-pick strong{font-size:18px}
+@media (min-width:900px){
+.ml-groups{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.ml-pick{grid-template-columns:auto minmax(0,1fr) minmax(280px,.8fr);align-items:center}
+.ml-pick-top{flex-direction:column;gap:4px}
+}
+.ml-prices i{margin-right:4px;color:#8494aa;font-style:normal;font-size:12px}
+@media (min-width:900px){.ml-markets{flex-wrap:wrap}}

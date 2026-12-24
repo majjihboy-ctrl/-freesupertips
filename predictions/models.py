@@ -251,7 +251,7 @@ class Prediction(models.Model):
 
 class MoneyPick(models.Model):
     """One pick on the Money page, saved on its day and never rewritten, so
-    the owner's running profit is worked out from what was really shown."""
+    the day's picks stay the ones that were really shown."""
 
     match = models.OneToOneField(Match, on_delete=models.CASCADE, related_name="money_pick")
     day = models.DateField(db_index=True)

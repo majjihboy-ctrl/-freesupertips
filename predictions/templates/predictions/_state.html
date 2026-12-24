@@ -1,0 +1,1 @@
+{% if state == "open" %}{{ match.kickoff|date:"H:i" }}{% elif match.home_score is not None and state != "started" %}{% if state == "live" %}LIVE{% else %}FT{% endif %} {{ match.home_score }}–{{ match.away_score }}{% elif match.status == "postponed" %}Postponed{% else %}{{ state|title }}{% endif %}

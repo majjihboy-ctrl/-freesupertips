@@ -26,7 +26,7 @@ from django_ratelimit.decorators import ratelimit
 
 from .models import Prediction, Profile, Match, VIPCode
 from .market_picks import extract_market_candidates, edge_percent, is_credible_price, VALUE_MIN_EDGE
-from . import bigger_odds, match_board, money, pick_engine
+from . import bigger_odds, match_board, match_list, money, pick_engine
 from .market_data import market_odds_for_leg, price_for_pick
 from .league_order import league_sort_key, league_priority, TICKER_MAX_PRIORITY
 from .templatetags.predictions_extras import assign_codes
@@ -346,6 +346,7 @@ def home(request):
 # Day tabs shown above the tips list. Keys are what's passed on the
 # "?day=" query string; "today" is the default when it's absent/invalid.
 _DAY_OFFSETS = {
+    "yesterday": -1,
     "today": 0,
     "tomorrow": 1,
     "day2": 2,
@@ -354,18 +355,19 @@ _DAY_OFFSETS = {
     "day5": 5,
     "day6": 6,
 }
-_DAY_LABELS = {0: "Today", 1: "Tomorrow"}
+_DAY_LABELS = {-1: "Yesterday", 0: "Today", 1: "Tomorrow"}
 
 
 MARKET_TABS = [
-    ("all", "All Markets"),
-    ("match_result", "1X2"),
-    ("btts", "BTTS"),
-    ("over_under", "Over/Under"),
+    ("all", "All"),
+    ("money", "Money picks"),
+    *((key, spec[0]) for key, spec in match_list.MARKETS.items()),
     ("corners", "Corners"),
-    ("draw_no_bet", "Draw No Bet"),
-    ("score", "Correct Score"),
+    ("score", "Correct score"),
 ]
+# Families read straight from the supplier's market data; every other button
+# works on the calibrated chances (see match_list.py).
+_RAW_MARKETS = ("corners", "score")
 
 
 def _market_pick_for(prediction, market_type):
@@ -470,7 +472,6 @@ def _risk_rows(f, state):
                       "odds": option["odds"], "real": option["real"]}]
     rows = worth or [max(rows, key=lambda r: float(r["odds"] or 0))]
     for row in rows:
-        row["back"] = money.take_home(row["odds"]) if row["odds"] else None
         row["beats_tax"] = money.beats_tax(row["conf"], row["odds"], row["real"])
     names = dict(bigger_odds.LEVELS)
     order = list(names)
@@ -494,21 +495,34 @@ _MARKET_TYPE_BY_PARAM = {
 # Market and day tabs used to be ?market=/?day= query strings, which the
 # canonical tag strips, so Google could never index them. Each is now a real URL.
 MARKET_SLUGS = {
+    "money-picks": "money",
     "1x2": "match_result",
+    "over-1-5-goals": "over_15",
+    "over-2-5-goals": "over_25",
+    "under-2-5-goals": "under_25",
+    "under-3-5-goals": "under_35",
     "both-teams-to-score": "btts",
-    "over-under-goals": "over_under",
-    "corners": "corners",
+    "draw": "draw",
     "draw-no-bet": "draw_no_bet",
+    "double-chance": "double_chance",
+    "corners": "corners",
     "correct-score": "score",
 }
 MARKET_SLUG_BY_KEY = {v: k for k, v in MARKET_SLUGS.items()}
+OLD_MARKET_SLUGS = {"over-under-goals": "over_25"}     # retired page -> nearest list
 MARKET_TITLES = {
     "all": "Football",
-    "match_result": "1X2 (match result)",
+    "money": "Money picks: football",
+    "match_result": "Straight win",
+    "over_15": "Over 1.5 goals",
+    "over_25": "Over 2.5 goals",
+    "under_25": "Under 2.5 goals",
+    "under_35": "Under 3.5 goals",
     "btts": "Both teams to score",
-    "over_under": "Over/Under goals",
-    "corners": "Corners",
+    "draw": "Draw",
     "draw_no_bet": "Draw no bet",
+    "double_chance": "Double chance",
+    "corners": "Corners",
     "score": "Correct score",
 }
 
@@ -516,8 +530,8 @@ MARKET_TITLES = {
 def _day_slug(offset, today):
     if offset == 0:
         return "today"
-    if offset == 1:
-        return "tomorrow"
+    if offset in (1, -1):
+        return "tomorrow" if offset == 1 else "yesterday"
     return (today + timedelta(days=offset)).strftime("%A").lower()
 
 
@@ -538,8 +552,8 @@ def _resolve_day_slug(slug, today):
     """'today' / 'tomorrow' / a weekday name -> a _DAY_OFFSETS key, or None."""
     if slug == "today":
         return "today"
-    if slug == "tomorrow":
-        return "tomorrow"
+    if slug in ("tomorrow", "yesterday"):
+        return slug
     for key, off in _DAY_OFFSETS.items():
         if off >= 2 and _day_slug(off, today) == slug:
             return key
@@ -586,7 +600,8 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
         for key, label in MARKET_TABS
     ]
 
-    cache_key = f"predictions_list_v9_{tip_type}_{day_param}_{market_param}"
+    raw_market = market_param if market_param in _RAW_MARKETS else "all"
+    cache_key = f"predictions_list_v10_{tip_type}_{active_date.isoformat()}_{raw_market}"
     fixtures = cache.get(cache_key)
     if fixtures is None:
         day_start = timezone.make_aware(datetime.combine(active_date, datetime.min.time()))
@@ -610,13 +625,13 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
             tips = match.matching_tips
             if not tips:
                 continue
-            if market_param == "all":
+            if raw_market == "all":
                 # Always surface the highest-confidence tip for the match.
                 top_tip = _best_tip(match, tips)
                 fixtures.append({"match": match, "top_tip": top_tip, "tips_count": len(tips)})
                 continue
             top_tip = tips[0]
-            picked = _market_pick_for(top_tip, market_param)
+            picked = _market_pick_for(top_tip, raw_market)
             if picked is None:
                 continue  # this match has no data for the selected market -- not a "low score" exclusion, just missing data
             label, probability, odds = picked
@@ -625,7 +640,7 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
                 "top_tip": top_tip,
                 "tips_count": len(tips),
                 "market_override": {"label": label, "probability": probability, "odds": odds},
-                "market_param": market_param,
+                "market_param": raw_market,
             })
 
         cache.set(cache_key, fixtures, 120)
@@ -645,35 +660,30 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
         if f["home_code"] == f["away_code"]:                  # cross-league cup tie
             f["away_code"] = f["away_code"][:2] + "2"
 
-    # The day's money picks lead the page; their matches are not listed twice.
-    picks = _money_rows(active_date, now) if market_param == "all" else []
-    picked = {p["match"].pk for p in picks}
-    listed = fixtures
-    fixtures = [f for f in fixtures if f["match"].pk not in picked]
+    picks = money.picks_for(active_date) if market_param in ("all", "money") else []
+    for p in picks:
+        p["state"] = _tip_state(p["match"], now)
 
-    # What is on now, then what is next, then what is over (latest first).
-    # Games kicking off together are ordered by league.
-    fixtures.sort(key=lambda f: (f["match"].kickoff, league_sort_key(f["match"].league)))
-    playing = [f for f in fixtures if f["state"] in ("live", "started")]
-    playing.sort(key=lambda f: f["state"] != "live")
-    fixture_sections = [s for s in (
-        {"key": "live", "title": "Live", "fixtures": playing},
-        {"key": "open", "title": "Upcoming", "fixtures": [f for f in fixtures if f["state"] == "open"]},
-        {"key": "finished", "title": "Finished", "fixtures": [f for f in reversed(fixtures) if f["state"] == "finished"]},
-    ) if s["fixtures"]]
-
-    league_counts = sorted(
-        Counter(f["match"].league for f in fixtures).items(),
-        key=lambda kv: league_sort_key(kv[0]),
-    )
+    by_match = {f["match"].pk: f for f in fixtures}
+    if market_param == "money":
+        chosen = [(by_match.get(p["match"].pk, p), dict(p, conf=p["chance"])) for p in picks]
+    elif market_param in match_list.MARKETS:
+        chosen = match_list.for_market(fixtures, market_param)
+    else:
+        chosen = [(f, match_list.main_tip(f["tips"])) for f in fixtures]
+    rows = [match_list.row(f["match"], f["state"], tip, f.get("home_code", ""), f.get("away_code", ""))
+            for f, tip in chosen]
+    if market_param == "all":
+        # Games the forecasts do not cover sit in their league too.
+        rows += [match_list.row(o["match"], o["state"], prices=o["odds"]) for o in _other_matches(active_date, now)]
 
     return {
-        "fixtures": listed,
+        "fixtures": fixtures,
+        "groups": match_list.by_league(rows),
+        "match_count": len(rows),
         "money_picks": picks,
-        "stake": money.STAKE,
-        "running": money.running_profit() if day_param == "today" and _is_admin(request) else None,
-        "fixture_sections": fixture_sections,
-        "other_matches": _other_matches(active_date, now) if market_param == "all" else [],
+        # The first one saved is the best of the day and never changes.
+        "day_pick": min(picks, key=lambda p: p["order"]) if picks and market_param == "all" else None,
         "tip_type": tip_type,
         "day_tabs": day_tabs,
         "market_tabs": market_tabs,
@@ -681,7 +691,6 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
         "day_param": day_param,
         "active_date": active_date,
         "active_day_label": active_day_label,
-        "league_counts": league_counts,
         "tz_label": timezone.localtime().strftime("%Z") or "EAT",
     }
 
@@ -724,6 +733,9 @@ def tips_page(request, first, second=None):
     """Day and market list pages: /football-tips/tomorrow/, /football-tips/btts/,
     /football-tips/saturday/over-under-goals/ ..."""
     today = timezone.localdate()
+    if (second or first) in OLD_MARKET_SLUGS:
+        day = _resolve_day_slug(first, today) if second else "today"
+        return redirect(tips_url(day or "today", OLD_MARKET_SLUGS[second or first], today), permanent=True)
     if second is None:
         if first in MARKET_SLUGS:
             day_key, market_key = "today", MARKET_SLUGS[first]
@@ -748,9 +760,9 @@ def tips_page(request, first, second=None):
     day_label = context["active_day_label"]
     date_text = context["active_date"].strftime("%d %b %Y").lstrip("0")
     market_title = MARKET_TITLES[market_key]
-    n = len(context["fixtures"])
-    context["page_h1"] = f"{market_title} predictions: {day_label.lower() if day_label in ('Today', 'Tomorrow') else day_label}, {date_text}"
-    context["page_title"] = f"{market_title} predictions {day_label.lower() if day_label in ('Today', 'Tomorrow') else day_label} ({date_text}) — MatchPro"
+    n = context["match_count"]
+    context["page_h1"] = f"{market_title} predictions: {day_label.lower() if day_label in _DAY_LABELS.values() else day_label}, {date_text}"
+    context["page_title"] = f"{market_title} predictions {day_label.lower() if day_label in _DAY_LABELS.values() else day_label} ({date_text}) — MatchPro"
     context["page_desc"] = (
         f"{n} {market_title.lower()} football predictions for {date_text}. "
         "Each pick shows the model's calibrated win probability and the odds."
@@ -904,13 +916,6 @@ def money_page(request):
     """The money picks are the front page now; old links go to their day."""
     day = request.GET.get("day", "today")
     return redirect(tips_url(day if day in _DAY_OFFSETS else "today"))
-
-
-def _money_rows(day, now):
-    picks = money.picks_for(day)
-    for p in picks:
-        p["state"] = _tip_state(p["match"], now)
-    return picks
 
 
 def upgrade(request):
@@ -1352,8 +1357,7 @@ def api_live_tips(request):
 
 def how_it_works(request):
     return render(request, "predictions/how_it_works.html", {
-        "money": {"stake": money.STAKE, "need": f"{money.MIN_RETURN:.2f}",
-                  "example": [(o, money.take_home(o)) for o in (1.09, 1.50, 2.00, 3.00)]},
+        "tax_line": f"{money.MIN_RETURN:.2f}",
     })
 
 

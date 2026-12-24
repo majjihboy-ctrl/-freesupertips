@@ -24,18 +24,12 @@ from .models import MoneyPick, Prediction
 
 DEPOSIT_TAX = 0.05
 PAYOUT_TAX = 0.05
-STAKE = 1000                 # KSh deposited per pick in every example
 KEEP = (1 - DEPOSIT_TAX) * (1 - PAYOUT_TAX)
 MIN_RETURN = 1 / KEEP        # chance x odds needed to break even after tax
 MIN_ODDS, MAX_ODDS = 1.80, 3.50
 MAX_GAP = 12.0               # points the model may sit above the bookmaker's implied chance
 PER_DAY = 3
 MIN_SHOWN_ODDS = 1.20        # below this one loss eats a dozen wins: never listed
-
-
-def take_home(odds, stake=STAKE):
-    """KSh back in hand when a bet of `stake` deposited wins, after both taxes."""
-    return int(stake * KEEP * float(odds) + 0.5)
 
 
 def beats_tax(chance, odds, real=True):
@@ -45,13 +39,6 @@ def beats_tax(chance, odds, real=True):
 def lowest_odds(chance):
     """The smallest price at which this chance still breaks even after tax."""
     return math.ceil(MIN_RETURN / (chance / 100.0) * 100 - 1e-9) / 100 if chance else None
-
-
-def profit(odds, hit, stake=STAKE):
-    """Profit in KSh. hit: True, False or None (void: the stake comes back)."""
-    if hit is False:
-        return -stake
-    return take_home(odds if hit else 1, stake) - stake
 
 
 def _bounds(day):
@@ -139,19 +126,19 @@ def save_today():
 
 def _saved_row(s):
     m = s.match
-    hit, settled = None, False
+    hit = None
     if m.status == "finished" and m.home_score is not None and m.away_score is not None:
         cls = pick_engine.selection_class(s.market_type, s.label, m.home_team.name, m.away_team.name)
-        hit, settled = pick_engine.grade_class(cls, m.home_score, m.away_score), True
+        hit = pick_engine.grade_class(cls, m.home_score, m.away_score)
     # Until kick-off the page shows today's price, so a pick whose price has
-    # dropped is marked at once; the saved price is what the result is paid at.
+    # dropped is marked at once; after it, the price the pick was saved at.
     odds, real, good = float(s.odds), s.real, s.beats_tax
     if m.status == "scheduled" and m.kickoff > timezone.now():
         price = price_for_pick(m.market_odds, s.market_type, s.label, m.home_team.name, m.away_team.name)
         if price:
             odds, real, good = round(price, 2), True, beats_tax(s.chance, price)
     return {"match": m, "label": s.label, "market_type": s.market_type, "chance": s.chance, "odds": odds,
-            "real": real, "beats_tax": good, "saved_good": s.beats_tax, "hit": hit, "settled": settled}
+            "real": real, "beats_tax": good, "saved_good": s.beats_tax, "hit": hit, "order": s.pk}
 
 
 def _saved(**where):
@@ -165,9 +152,7 @@ def row_for(saved):
 
 
 def _priced(r):
-    r["back"] = take_home(r["odds"])
     r["lowest"] = lowest_odds(r["chance"])
-    r["result"] = profit(r["odds"], r["hit"]) if r.get("settled") else None
     return r
 
 
@@ -184,10 +169,6 @@ def picks_for(day):
     else:
         found = choose(day)
         rows = _shortlist(found, PER_DAY) or found[:1]
+        for i, r in enumerate(rows):
+            r["order"] = i
     return [_priced(r) for r in rows]
-
-
-def running_profit(days=30):
-    """{"profit", "picks"}: KSh won or lost on every settled pick, after tax."""
-    rows = [r for r in _saved(day__gt=timezone.localdate() - timedelta(days=days)) if r["settled"]]
-    return {"profit": sum(profit(r["odds"], r["hit"]) for r in rows), "picks": len(rows), "days": days}

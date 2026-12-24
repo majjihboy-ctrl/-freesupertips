@@ -111,13 +111,13 @@ class HomeDesignTests(TestCase):
         self.assertNotIn("Market odds", html)
         self.assertNotIn("Fair odds", html)
 
-    def test_every_card_names_its_league_in_one_list(self):
-        for n in range(8):
-            league = League.objects.create(name=f"Premier League {n}", country="X")
-            self._fixture(league, f"H{n}", f"A{n}", 80)
+    def test_matches_are_grouped_under_their_league(self):
+        self._fixture(self.small, "Enyimba", "Kano", 80)
+        for n in range(3):
+            self._fixture(self.big, f"H{n}", f"A{n}", 80)
         html = self._html()
-        self.assertEqual(html.count("data-match-section"), 1)
-        self.assertEqual(html.count('class="mp-tip-league"'), 8)
+        self.assertEqual(html.count("data-league-group"), 2)
+        self.assertLess(html.index("ml-league\">Premier League"), html.index("Nigeria Premier Football League"))
 
     def test_every_match_shows_even_a_low_chance_one(self):
         self._fixture(self.big, "Home 0", "Away 0", 51)
@@ -181,7 +181,7 @@ class SmallBugTests(TestCase):
         self.assertContains(r, "No tip for this match")
         self.assertNotContains(r, "Over 1.5")
 
-    def test_section_heading_counts_match_the_day(self):
+    def test_league_heading_counts_its_matches(self):
         self._tip(3)
         r = self.client.get("/")
-        self.assertContains(r, 'class="mp-section-count">1<')
+        self.assertContains(r, 'class="ml-count">1<')

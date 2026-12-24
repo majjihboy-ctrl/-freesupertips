@@ -36,12 +36,12 @@
 
 {% if fixture.money %}{% with p=fixture.money %}<section class="mx-card is-money">
     <h2 class="mx-title">Money pick <span class="mn-flag{% if not p.beats_tax %} is-weak{% endif %}">{% if p.beats_tax %}Beats tax{% else %}Below tax line{% endif %}</span></h2>
-    <div class="mn-pick"><strong>{{ p.label|pick_label:match }}</strong><b class="tabular-nums">{% if not p.real %}~{% endif %}{{ p.odds|odds2 }}</b></div>
+    <div class="mn-pick"><strong>{{ p.label|pick_label:match }}{% include "predictions/_hit.html" with hit=p.hit %}</strong></div>
     {% include "predictions/_money_nums.html" %}
 </section>{% endwith %}{% endif %}
 
 <section class="mx-card">
-    <h2 class="mx-title">All tips <span class="mx-hint">pays per KSh 1,000 after tax</span></h2>
+    <h2 class="mx-title">All tips</h2>
     <div class="mx-tips">{% include "predictions/_tip_lines.html" %}</div>
     <div class="mx-actions">{% if fixture.can_bet %}<a class="mx-bet" href="{% aff_url 'mozzart' %}" target="_blank" rel="nofollow sponsored noopener">Bet on Mozzart</a>{% endif %}<button type="button" class="mx-copy" onclick="copyTip()">Copy tips</button></div>
     <span id="copy-feedback" class="mx-copied" aria-live="polite"></span>

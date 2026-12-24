@@ -39,7 +39,10 @@ class DayAndMarketUrlTests(TestCase):
 
     def test_tomorrow_and_day_market_pages(self):
         self.assertEqual(self.client.get("/football-tips/tomorrow/").status_code, 200)
-        self.assertEqual(self.client.get("/football-tips/tomorrow/over-under-goals/").status_code, 200)
+        self.assertEqual(self.client.get("/football-tips/tomorrow/over-2-5-goals/").status_code, 200)
+        self.assertEqual(self.client.get("/football-tips/yesterday/").status_code, 200)
+        r = self.client.get("/football-tips/tomorrow/over-under-goals/")     # retired page
+        self.assertEqual((r.status_code, r["Location"]), (301, "/football-tips/tomorrow/over-2-5-goals/"))
 
     def test_today_aliases_forward(self):
         r = self.client.get("/football-tips/today/")
@@ -70,7 +73,7 @@ class DayAndMarketUrlTests(TestCase):
         tip = _tip(m)
         tip.markets = {"over_under": {"prob_over_15": 82, "prob_over_25": 64, "prob_over_35": 30}}
         tip.save()
-        html = self.client.get("/football-tips/over-under-goals/").content.decode()
+        html = self.client.get("/football-tips/over-2-5-goals/").content.decode()
         self.assertIn("Home FC", html)
 
 
