@@ -58,7 +58,7 @@ class CardAndRecordTests(TestCase):
         p.refresh_from_db()
         self.assertTrue(p.alt_label and p.big_label)
         if timezone.localdate(p.match.kickoff) == timezone.localdate():
-            page = self.client.get("/")
+            page = self.client.get(p.match.get_absolute_url())
             for level in ("low", "medium", "high"):
                 self.assertContains(page, f'data-level="{level}"')
 

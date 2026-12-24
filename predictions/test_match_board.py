@@ -76,7 +76,7 @@ class MatchPageTests(TestCase):
                                   big_label="Home Win", big_market_type="match_result", big_confidence=40,
                                   big_odds=Decimal("2.84"), big_real=True)
         r = self.client.get(m.get_absolute_url())
-        self.assertContains(r, 'class="mp-tip-line"', count=2)
+        self.assertContains(r, 'class="mp-level mp-level-', count=2)
         self.assertContains(r, "Raja to win")
         self.assertContains(r, "Bet on Mozzart")
         self.assertEqual(_result(r.context["board"])["home"], 40)

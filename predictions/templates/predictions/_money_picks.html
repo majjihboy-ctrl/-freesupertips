@@ -1,0 +1,5 @@
+{% load humanize predictions_extras %}{% if running %}<section class="mn-run"><span>Your last {{ running.days }} days<small>{{ running.picks }} pick{{ running.picks|pluralize }} settled, KSh {{ stake|intcomma }} each, after tax</small></span><strong class="tabular-nums {% if running.profit < 0 %}is-down{% elif running.profit > 0 %}is-up{% endif %}">{% if running.profit < 0 %}−{% elif running.profit > 0 %}+{% endif %}KSh {{ running.profit|abs_int|intcomma }}</strong></section>{% endif %}
+{% if money_picks %}<h2 class="mn-heading">Money picks</h2>
+<div class="mn-list">{% for p in money_picks %}{% with match=p.match %}{% include "predictions/_money_card.html" %}{% endwith %}{% endfor %}</div>
+<p class="mn-note">After 5% tax on the deposit and 5% on the payout. If Mozzart pays less than the lowest odds, skip it.</p>
+{% if fixture_sections %}<h2 class="mn-heading">All matches</h2>{% endif %}{% endif %}

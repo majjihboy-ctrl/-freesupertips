@@ -13,28 +13,28 @@ from datetime import datetime, timedelta
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from .market_data import market_odds_for_leg
+from .market_data import market_odds_for_leg, price_for_pick
 from .market_picks import extract_family_selections, extract_market_candidates, is_credible_price
 from .models import Multibet, MultibetLeg, Prediction
 from .multibets import assemble_multibets, assemble_targeted
 from .multibet_tiers import TIERS, assemble_tier, WORTH_PLAYING_MARGIN
+from .multibet_big import TIERS as BIG_TIERS, assemble as assemble_big
 from . import pick_engine
 
 ACCA_MIN_CONFIDENCE = 55
 HISTORY_DAYS = 14  # how far back the page lets people browse / reconstruct
 
-# Page tabs: probability tiers (see multibet_tiers.py). The third value is
-# None because a tier mixes markets.
-TABS = [
-    ("banker", "Banker", None),
-    ("standard", "Standard", None),
-    ("longshot", "Long shot", None),
-]
-DEFAULT_TAB = "banker"
+# Page tabs: by combined odds, 10 and up (see multibet_big.py). The third value
+# is None because a tab mixes markets.
+TABS = [(slug, spec["label"], None) for slug, spec in BIG_TIERS.items()]
+DEFAULT_TAB = "ten"
 
 # Retired tabs of the old "combined odds 4-5" builder. They are no longer built
 # or shown, but their saved rows still grade and appear in admin history.
 LEGACY_TABS = [
+    ("banker", "Banker", None),
+    ("standard", "Standard", None),
+    ("longshot", "Long shot", None),
     ("mix", "Mix", None),
     ("1x2", "1X2", "match_result"),
     ("gg", "GG (BTTS)", "btts"),
@@ -200,8 +200,11 @@ def _build_tier(tab, qs):
         match = prediction.match
         home, away = match.home_team, match.away_team
         for mtype, label, _raw, prob, cls in pick_engine.calibrated_selections(
-                prediction.markets, str(home), str(away), stats):
-            if mtype == "double_chance" or cls == "btts:no":
+                prediction.markets, str(home), str(away), stats,
+                match.league_id if tab in BIG_TIERS else None):
+            if mtype == "double_chance" or (cls == "btts:no" and tab not in BIG_TIERS):
+                continue
+            if tab in BIG_TIERS and pick_engine.xg_conflict(cls, prediction.markets):
                 continue
             base = pick_engine.everyday_rate(cls, stats)
             option = {
@@ -212,13 +215,13 @@ def _build_tier(tab, qs):
                 "bits": pick_engine.info_bits(prob, base) if base is not None else 0.0,
                 "kickoff": match.kickoff,
             }
-            price = market_odds_for_leg(match.market_odds, mtype, label)
+            price = price_for_pick(match.market_odds, mtype, label, str(home), str(away))
             if price and not is_credible_price(prob, price):
                 continue  # model and market disagree too much: likely bad data, keep it off slips
             if price:
                 option["odds"], option["odds_source"] = price, "market"
             options.append(option)
-    return assemble_tier(options, tab)
+    return assemble_big(options, tab) if tab in BIG_TIERS else assemble_tier(options, tab)
 
 
 def build_multibets(market_type=None, day=None, upcoming_only=True, tab=None):
@@ -238,7 +241,7 @@ def build_multibets(market_type=None, day=None, upcoming_only=True, tab=None):
     else:
         qs = qs.exclude(match__status__in=list(_NOT_PLAYED))
 
-    if tab in TIERS:
+    if tab in TIERS or tab in BIG_TIERS:
         return _build_tier(tab, qs)
 
     seen_matches = set()
@@ -416,6 +419,15 @@ def risk_profile(probability, n_legs):
     return {"label": label, "css": css, "one_in": one_in, "expected": expected, "many_legs": n_legs >= 8}
 
 
+def _after_tax(legs, probability):
+    """What KSh 1,000 on this multibet pays after tax, at the odds shown."""
+    from . import money
+    info = price_info(legs, probability)
+    odds, chance = info["headline"], float(probability or 0)
+    return {"back": money.take_home(odds) if odds else None, "lowest": money.lowest_odds(chance),
+            "beats_tax": money.beats_tax(chance, odds, info["basis"] == "market")}
+
+
 def price_info(legs, combined_probability):
     """Fair price, the price worth playing at, and what the bookmakers are
     likely to pay. Odds-free by default: the fair price is 100 / p.
@@ -491,6 +503,7 @@ def present(rows):
             "source": mb.source,
             "risk": risk_profile(mb.combined_probability, len(legs)),
             "price": price_info(legs, mb.combined_probability),
+            "after_tax": _after_tax(legs, mb.combined_probability),
             "weakest": weakest_leg(legs),
         })
     return out
@@ -564,6 +577,8 @@ def tab_odds_window(tab):
     """(min, max) combined odds a LEGACY tab aimed for; tiers have no odds target."""
     if tab == "mega":
         return MEGA["min_odds"], MEGA["max_odds"]
+    if tab in BIG_TIERS:
+        return BIG_TIERS[tab]["window"]
     if tab in TIERS:
         return None, None
     from .multibets import MIN_ODDS, MAX_ODDS
@@ -571,6 +586,8 @@ def tab_odds_window(tab):
 
 
 def tab_min_confidence(tab):
+    if tab in BIG_TIERS:
+        return BIG_TIERS[tab]["min_prob"]
     if tab in TIERS:
         return TIERS[tab]["min_prob"]
     return MEGA["min_confidence"] if tab == "mega" else ACCA_MIN_CONFIDENCE

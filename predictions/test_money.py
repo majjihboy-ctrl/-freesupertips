@@ -7,7 +7,6 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
-from django.urls import reverse
 from django.utils import timezone
 
 from predictions import money
@@ -62,7 +61,7 @@ class MoneyPickTests(MoneyBase):
         self.match(50, 2.05)
         rows = money.picks_for(timezone.localdate())
         self.assertEqual([r["beats_tax"] for r in rows], [False])
-        self.assertContains(self.client.get(reverse("money")), "Below tax line")
+        self.assertContains(self.client.get("/"), "Below tax line")
 
     def test_no_bookmaker_price_still_gives_a_marked_pick(self):
         self.match(48, None)
@@ -99,17 +98,54 @@ class MoneyPickTests(MoneyBase):
         money.save_today()
         Match.objects.filter(pk=m.pk).update(status="finished", home_score=2, away_score=0)
         self.assertEqual(money.running_profit()["profit"], 1166)
-        self.assertNotContains(self.client.get(reverse("money")), "Your last 30 days")
+        self.assertNotContains(self.client.get("/"), "Your last 30 days")
         self.client.force_login(get_user_model().objects.create_user("boss", password="x", is_staff=True))
-        self.assertContains(self.client.get(reverse("money")), "+KSh 1,166")
+        self.assertContains(self.client.get("/"), "+KSh 1,166")
 
     def test_match_page_and_home_card_carry_the_pick(self):
         m = self.match(50, 2.40)
         money.save_today()
-        self.assertContains(self.client.get("/"), 'class="mp-top-badge">Money pick')
+        home = self.client.get("/")
+        self.assertContains(home, "Beats tax")
+        self.assertEqual(home.content.decode().count(m.get_absolute_url()), 1)   # not listed twice
         page = self.client.get(m.get_absolute_url())
         self.assertContains(page, "Money pick")
         self.assertEqual(page.context["board"]["result"][0]["pct"], 50)
+
+
+class OnePriceTests(MoneyBase):
+    def test_old_money_links_go_to_the_front_page(self):
+        self.assertRedirects(self.client.get("/money/"), "/")
+        self.assertEqual(self.client.get("/money/?day=tomorrow")["Location"], "/football-tips/tomorrow/")
+
+    def test_price_drop_before_kickoff_is_shown_and_flagged(self):
+        m = self.match(50, 2.40)
+        money.save_today()
+        Match.objects.filter(pk=m.pk).update(market_odds={"odds": {"home_win": 2.00}})
+        row = money.picks_for(timezone.localdate())[0]
+        self.assertEqual((row["odds"], row["beats_tax"]), (2.0, False))
+
+    def test_the_card_uses_the_newest_price(self):
+        for i in range(4):
+            self.match(50, 2.40 + i / 10, hours=3 + i)
+        m = self.match(50, 2.05, hours=8)
+        Prediction.objects.filter(match=m).update(big_label="Home Win", big_market_type="match_result",
+                                                  big_confidence=50, big_odds="1.90", big_real=True)
+        self.assertContains(self.client.get("/"), ">2.05</b>")
+
+    def test_tiny_odds_are_not_listed(self):
+        for i in range(3):
+            self.match(50, 2.40 + i / 10, hours=3 + i)
+        m = self.match(50, 2.05, hours=8, tip=("Over 1.5 Goals", "over_under", 88))
+        Match.objects.filter(pk=m.pk).update(market_odds={"odds": {"home_win": 2.05, "over_15_goals": 1.05}})
+        html = self.client.get("/").content.decode()
+        self.assertNotIn(">1.05</b>", html)
+        self.assertIn(m.get_absolute_url(), html)      # the match stays, with a tip worth taking
+
+    def test_lowest_odds_worth_taking(self):
+        self.assertEqual(money.lowest_odds(50), 2.22)
+        self.assertTrue(money.beats_tax(50, money.lowest_odds(50)))
+        self.assertFalse(money.beats_tax(50, 2.21))
 
 
 class NoStatisticsTests(MoneyBase):
@@ -117,7 +153,7 @@ class NoStatisticsTests(MoneyBase):
         self.match(50, 2.40, hours=-20, status="finished", home_score=1, away_score=0)
         for url in ("/results/", "/predictions/"):
             self.assertRedirects(self.client.get(url), "/")
-        for url in ("/", "/money/", "/accumulator/", "/how-it-works/", "/football-tips/tomorrow/"):
+        for url in ("/", "/accumulator/", "/how-it-works/", "/football-tips/tomorrow/"):
             html = self.client.get(url).content.decode()
             self.assertIsNone(re.search(r"tips won|hit rate|public record|graded in public|/results/", html, re.I), url)
 

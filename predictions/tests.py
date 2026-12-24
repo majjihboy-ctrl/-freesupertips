@@ -243,7 +243,7 @@ class SeoMetaTests(TestCase):
         self.assertNotIn("Matchday Pro", html)
 
     def test_no_pepeta_or_bigcat_links_or_banners(self):
-        for url in ("/", "/accumulator/", "/money/"):
+        for url in ("/", "/accumulator/"):
             html = self.client.get(url).content.decode().lower()
             self.assertNotIn("pepeta", html, url)
             self.assertNotIn("bigcatpartners", html, url)
@@ -251,7 +251,7 @@ class SeoMetaTests(TestCase):
 
 class BookmakerLinkTests(TestCase):
     def test_mozzart_only_no_22bet(self):
-        for url in ("/", "/accumulator/", "/money/", "/how-it-works/"):
+        for url in ("/", "/accumulator/", "/how-it-works/"):
             html = self.client.get(url).content.decode()
             self.assertNotIn("fluxbrox", html, url)
             self.assertNotIn("22bet", html.lower(), url)

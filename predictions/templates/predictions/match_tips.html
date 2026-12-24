@@ -23,7 +23,7 @@
 
 {% block content %}
 <div class="mx">
-<section class="mx-card mx-head" data-tip="{{ match.id }}|{{ fixture.label }}" data-state="{{ fixture.state }}">
+<section class="mx-card mx-head" data-tip="{{ match.id }}|{{ fixture.tips.0.label }}" data-state="{{ fixture.state }}">
     <p class="mx-league">{{ match.league.name }}{% if match.league.is_womens %} <b class="mp-women-tag">Women</b>{% endif %}{% if match.round_label %} · {{ match.round_label }}{% endif %}{% if match.is_local_derby %} · Derby{% endif %}</p>
     <h1 class="mp-sr">{{ match.home_team }} vs {{ match.away_team }}</h1>
     <div class="mx-teams" aria-hidden="true">
@@ -34,17 +34,18 @@
     {% if fixture.state != "open" %}<p class="mx-status"><span class="mp-row-status" data-live-status>{% if fixture.state == "live" and match.home_score is not None %}LIVE {{ match.home_score }}–{{ match.away_score }}{% elif fixture.state == "finished" %}Full time{% else %}{{ fixture.state|title }}{% endif %}</span></p>{% endif %}
 </section>
 
+{% if fixture.money %}{% with p=fixture.money %}<section class="mx-card is-money">
+    <h2 class="mx-title">Money pick <span class="mn-flag{% if not p.beats_tax %} is-weak{% endif %}">{% if p.beats_tax %}Beats tax{% else %}Below tax line{% endif %}</span></h2>
+    <div class="mn-pick"><strong>{{ p.label|pick_label:match }}</strong><b class="tabular-nums">{% if not p.real %}~{% endif %}{{ p.odds|odds2 }}</b></div>
+    {% include "predictions/_money_nums.html" %}
+</section>{% endwith %}{% endif %}
+
 <section class="mx-card">
-    <h2 class="mx-title">Tips</h2>
+    <h2 class="mx-title">All tips <span class="mx-hint">pays per KSh 1,000 after tax</span></h2>
     <div class="mx-tips">{% include "predictions/_tip_lines.html" %}</div>
     <div class="mx-actions">{% if fixture.can_bet %}<a class="mx-bet" href="{% aff_url 'mozzart' %}" target="_blank" rel="nofollow sponsored noopener">Bet on Mozzart</a>{% endif %}<button type="button" class="mx-copy" onclick="copyTip()">Copy tips</button></div>
     <span id="copy-feedback" class="mx-copied" aria-live="polite"></span>
 </section>
-
-{% if fixture.money %}{% with t=fixture.money %}<section class="mx-card is-money">
-    <h2 class="mx-title">Money pick</h2>
-    <div class="mp-tip-line"><span class="mp-tip-pick">{{ t.label|pick_label:match }}</span><span class="mp-tip-chance tabular-nums">{{ t.conf }}%</span><span class="mp-tip-odds tabular-nums">{% if not t.real %}~{% endif %}{{ t.odds|odds2 }}</span></div>
-</section>{% endwith %}{% endif %}
 
 {% if board.result %}<section class="mx-card">
     <h2 class="mx-title">Match result</h2>

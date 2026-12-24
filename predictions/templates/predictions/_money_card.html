@@ -1,0 +1,7 @@
+{% load humanize predictions_extras %}<article data-tip="{{ match.id }}|{{ p.label }}" data-state="{{ p.state }}" class="mn-card{% if not p.beats_tax %} is-weak{% endif %}">
+    <div class="mn-top"><span class="mp-tip-league">{{ match.league.name }}</span><span class="mn-flag{% if not p.beats_tax %} is-weak{% endif %}">{% if p.beats_tax %}Beats tax{% else %}Below tax line{% endif %}</span></div>
+    <a class="mp-tip-match" href="{{ match.get_absolute_url }}"><span class="mp-tip-teams"><span class="mp-tip-team">{% include "predictions/_crest.html" with team=match.home_team code="" %}<span>{{ match.home_team }}</span></span><span class="mp-tip-team">{% include "predictions/_crest.html" with team=match.away_team code="" %}<span>{{ match.away_team }}</span></span></span><span class="mp-tip-when"><strong class="tabular-nums">{{ match.kickoff|date:"H:i" }}</strong>{% if p.state != "open" %}<span class="mp-row-status" data-live-status>{% if match.home_score is not None %}{% if p.state == "live" %}LIVE{% elif p.state == "finished" %}FT{% endif %} {{ match.home_score }}–{{ match.away_score }}{% else %}{{ match.get_status_display }}{% endif %}</span>{% endif %}</span></a>
+    <div class="mn-pick"><strong>{{ p.label|pick_label:match }}</strong><b class="tabular-nums">{% if not p.real %}~{% endif %}{{ p.odds|odds2 }}</b></div>
+    {% include "predictions/_money_nums.html" %}
+    {% if p.state == "open" %}<a class="mx-bet" href="{% aff_url 'mozzart' %}" target="_blank" rel="nofollow sponsored noopener">Bet on Mozzart</a>{% endif %}
+</article>

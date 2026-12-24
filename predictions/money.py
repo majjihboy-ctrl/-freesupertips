@@ -11,6 +11,7 @@ missing news, not that the price is a gift). Up to PER_DAY picks beat the tax.
 When none does, the closest one is still shown, marked as not beating it, so a
 day with matches never has an empty page.
 """
+import math
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -29,11 +30,21 @@ MIN_RETURN = 1 / KEEP        # chance x odds needed to break even after tax
 MIN_ODDS, MAX_ODDS = 1.80, 3.50
 MAX_GAP = 12.0               # points the model may sit above the bookmaker's implied chance
 PER_DAY = 3
+MIN_SHOWN_ODDS = 1.20        # below this one loss eats a dozen wins: never listed
 
 
 def take_home(odds, stake=STAKE):
     """KSh back in hand when a bet of `stake` deposited wins, after both taxes."""
     return int(stake * KEEP * float(odds) + 0.5)
+
+
+def beats_tax(chance, odds, real=True):
+    return bool(real and chance and odds) and chance / 100.0 * float(odds) >= MIN_RETURN
+
+
+def lowest_odds(chance):
+    """The smallest price at which this chance still breaks even after tax."""
+    return math.ceil(MIN_RETURN / (chance / 100.0) * 100 - 1e-9) / 100 if chance else None
 
 
 def profit(odds, hit, stake=STAKE):
@@ -74,7 +85,12 @@ def _options(p, stats):
             continue
         value = chance / 100.0 * odds
         yield {"match": m, "label": label, "market_type": market_type, "chance": chance, "odds": odds,
-               "real": bool(price), "value": value, "beats_tax": bool(price) and value >= MIN_RETURN}
+               "real": bool(price), "value": value, "beats_tax": beats_tax(chance, odds, price)}
+
+
+def best_option(p, stats):
+    options = list(_options(p, stats))
+    return max(options, key=lambda o: (o["real"], o["value"], o["chance"])) if options else None
 
 
 def choose(day, exclude=()):
@@ -88,9 +104,9 @@ def choose(day, exclude=()):
                       match__kickoff__lt=end)
               .exclude(match_id__in=list(exclude))
               .select_related("match__league", "match__home_team", "match__away_team")):
-        options = list(_options(p, stats))
-        if options:
-            rows.append(max(options, key=lambda o: (o["real"], o["value"], o["chance"])))
+        option = best_option(p, stats)
+        if option:
+            rows.append(option)
     rows.sort(key=lambda o: (not o["real"], -o["value"], -o["chance"], o["match"].pk))
     return rows
 
@@ -127,8 +143,15 @@ def _saved_row(s):
     if m.status == "finished" and m.home_score is not None and m.away_score is not None:
         cls = pick_engine.selection_class(s.market_type, s.label, m.home_team.name, m.away_team.name)
         hit, settled = pick_engine.grade_class(cls, m.home_score, m.away_score), True
-    return {"match": m, "label": s.label, "market_type": s.market_type, "chance": s.chance, "odds": float(s.odds),
-            "real": s.real, "beats_tax": s.beats_tax, "hit": hit, "settled": settled}
+    # Until kick-off the page shows today's price, so a pick whose price has
+    # dropped is marked at once; the saved price is what the result is paid at.
+    odds, real, good = float(s.odds), s.real, s.beats_tax
+    if m.status == "scheduled" and m.kickoff > timezone.now():
+        price = price_for_pick(m.market_odds, s.market_type, s.label, m.home_team.name, m.away_team.name)
+        if price:
+            odds, real, good = round(price, 2), True, beats_tax(s.chance, price)
+    return {"match": m, "label": s.label, "market_type": s.market_type, "chance": s.chance, "odds": odds,
+            "real": real, "beats_tax": good, "saved_good": s.beats_tax, "hit": hit, "settled": settled}
 
 
 def _saved(**where):
@@ -136,12 +159,24 @@ def _saved(**where):
         "match__league", "match__home_team", "match__away_team").order_by("-beats_tax", "match__kickoff")]
 
 
+def row_for(saved):
+    """One saved pick with every number the page shows."""
+    return _priced(_saved_row(saved))
+
+
+def _priced(r):
+    r["back"] = take_home(r["odds"])
+    r["lowest"] = lowest_odds(r["chance"])
+    r["result"] = profit(r["odds"], r["hit"]) if r.get("settled") else None
+    return r
+
+
 def picks_for(day):
     """Rows for the page. Today is saved; later days are a preview."""
     today = timezone.localdate()
     if day == today:
         rows = _saved(day=day)
-        if sum(1 for r in rows if r["beats_tax"]) < PER_DAY and cache.add(f"money-picks-check-{day}", 1, 300):
+        if sum(1 for r in rows if r["saved_good"]) < PER_DAY and cache.add(f"money-picks-check-{day}", 1, 300):
             save_today()
             rows = _saved(day=day)
     elif day < today:
@@ -149,16 +184,7 @@ def picks_for(day):
     else:
         found = choose(day)
         rows = _shortlist(found, PER_DAY) or found[:1]
-    for r in rows:
-        r["back"] = take_home(r["odds"])
-        r["gain"] = r["back"] - STAKE
-        r["need"] = int(100 * MIN_RETURN / r["odds"] + 0.999)
-        r["result"] = profit(r["odds"], r["hit"]) if r.get("settled") else None
-    return rows
-
-
-def match_ids(day):
-    return set(MoneyPick.objects.filter(day=day).values_list("match_id", flat=True))
+    return [_priced(r) for r in rows]
 
 
 def running_profit(days=30):

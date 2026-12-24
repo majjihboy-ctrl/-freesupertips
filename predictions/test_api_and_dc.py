@@ -72,10 +72,10 @@ class ApiTests(TestCase):
                     confidence=50 + i, markets=_markets(rng),
                 )
 
-    def test_retired_double_chance_tab_falls_back_to_banker(self):
+    def test_retired_double_chance_tab_falls_back_to_the_first_tab(self):
         response = self.client.get(reverse("accumulator"), {"tab": "dc"})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["active_tab"], "banker")
+        self.assertEqual(response.context["active_tab"], "ten")
 
     def test_tips_json_for_tomorrow(self):
         response = self.client.get("/api/tips/tomorrow.json?n=3")

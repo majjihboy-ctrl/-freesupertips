@@ -1,20 +1,16 @@
 {% extends "predictions/base.html" %}
-{% load predictions_extras %}
+{% load humanize predictions_extras %}
 {% load static predictions_extras %}
 
 {% block title %}Daily Multibets — MatchPro{% endblock %}
-{% block meta_desc %}Today's multibets built from probability, not odds: 2-leg Bankers, 3-4 leg Standard slips and 5-leg Long shots, with the fair price and the price worth playing at on every slip.{% endblock %}
+{% block meta_desc %}Football multibets at combined odds of 10 and more, with what KSh 1,000 pays after Kenyan tax.{% endblock %}
 
 {% block top_banner %}{% endblock %}
 
 {% block content %}
 <h1 class="page-title">
-    Daily Multibets
-    {% if multibets %}
-    <span class="acca-fold-badge">{{ multibets|length }} MULTIBET{{ multibets|length|pluralize:"S" }}</span>
-    {% endif %}
+    Multibets
 </h1>
-{% if is_admin %}<p class="acca-sub">{% if tier %}{{ tier.blurb }} · one pick per match · built from probability, not from an odds target{% else %}Retired tab (history only){% endif %}</p>{% endif %}
 {% if is_admin and is_today %}
 <form method="post" style="margin:.4rem 0 .8rem;">
     {% csrf_token %}
@@ -52,7 +48,7 @@
 {% for mb in multibets %}
 <div class="betslip-card slip" id="multibet-{{ mb.number }}">
     <div class="slip-head">
-        <span>{% if active_tab != 'mix' %}{{ active_tab_label }} {% endif %}Multibet #{{ mb.number }}
+        <span>Multibet #{{ mb.number }}
         {% if is_admin %}<span class="mb-live" hidden></span>
             {% if mb.status == "won" %}<span class="result-badge hit">WON</span>
             {% elif mb.status == "lost" %}<span class="result-badge miss">LOST</span>
@@ -72,7 +68,8 @@
         </div>
         {% endfor %}
     </div>
-    <p class="slip-chance">Chance to win: {{ mb.combined_probability|floatformat:0 }}%</p>
+    <dl class="mn-nums slip-nums"><div><dt>Our chance</dt><dd class="tabular-nums">{{ mb.combined_probability|floatformat:0 }}%</dd></div><div><dt>Lowest odds</dt><dd class="tabular-nums">{{ mb.after_tax.lowest|odds2 }}</dd></div><div><dt>1,000 pays</dt><dd class="tabular-nums">{{ mb.after_tax.back|intcomma }}</dd></div></dl>
+    <p class="slip-flag">{% if mb.risk.expected %}<span class="slip-hint">Wins {{ mb.risk.expected }}</span>{% endif %}<span class="mn-flag{% if not mb.after_tax.beats_tax %} is-weak{% endif %}">{% if mb.after_tax.beats_tax %}Beats tax{% else %}Below tax line{% endif %}</span></p>
     {% if is_past and is_admin %}
     {% if mb.source == "reconstructed" %}<p class="betslip-legal">Rebuilt after the games from the day’s pre-match model data with the same rules; not necessarily the exact multibets shown that day.</p>{% endif %}
     {% else %}

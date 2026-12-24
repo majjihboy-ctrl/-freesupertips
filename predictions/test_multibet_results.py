@@ -82,10 +82,9 @@ class PreviousDayResultsTests(TestCase):
         self.assertEqual(response.status_code, 200)
         multibets = response.context["multibets"]
         n = len(multibets)
-        self.assertTrue(1 <= n <= 3)   # banker: up to 3 slips, never forced
+        self.assertTrue(1 <= n <= 3)
         for mb in multibets:
-            self.assertEqual(len(mb["legs"]), 2)
-            self.assertTrue(all(leg["probability"] >= 72 for leg in mb["legs"]))
+            self.assertGreaterEqual(mb["combined_odds"], 10)
             self.assertIn(mb["status"], ("won", "lost"))
             self.assertEqual(mb["source"], "reconstructed")
             self.assertTrue(all(leg["state"] in ("won", "lost", "void") for leg in mb["legs"]))
@@ -98,12 +97,12 @@ class PreviousDayResultsTests(TestCase):
         self.assertNotContains(response, "Bet on Mozzart")
         self.assertContains(response, "Rebuilt after the games")
         # saved, so the second view reads the same rows
-        self.assertEqual(Multibet.objects.filter(day=self.yesterday, tab="banker").count(), n)
+        self.assertEqual(Multibet.objects.filter(day=self.yesterday, tab="ten").count(), n)
         again = self.client.get(url).context["multibets"]
         self.assertEqual([m["combined_odds"] for m in again], [m["combined_odds"] for m in multibets])
 
     def test_other_tiers_work_for_past_days(self):
-        sizes = {"banker": (2,), "standard": (3, 4), "longshot": (4, 5)}
+        sizes = {"twenty": range(2, 7), "fifty": range(2, 7), "banker": (2,)}   # retired tabs still open for the admin
         for tab, allowed in sizes.items():
             response = self.client.get(
                 reverse("accumulator"), {"tab": tab, "date": self.yesterday.isoformat()})
@@ -138,15 +137,15 @@ class PreviousDayResultsTests(TestCase):
                 odds=decimal.Decimal("1.50"), confidence=70, markets=_markets(rng),
             )
         first = self.client.get(reverse("accumulator")).context["multibets"]
-        self.assertTrue(Multibet.objects.filter(day=today, tab="banker").exists())
+        self.assertTrue(Multibet.objects.filter(day=today, tab="ten").exists())
         self.assertTrue(all(mb["status"] == "pending" for mb in first))
         # a game kicks off -> snapshot freezes: new fixtures no longer change it
         Match.objects.filter(
-            id__in=Multibet.objects.filter(day=today, tab="banker").values_list("legs__match_id", flat=True)[:1]
+            id__in=Multibet.objects.filter(day=today, tab="ten").values_list("legs__match_id", flat=True)[:1]
         ).update(kickoff=timezone.now() - timedelta(minutes=5))
-        frozen_before = list(Multibet.objects.filter(day=today, tab="banker").values_list("id", flat=True))
+        frozen_before = list(Multibet.objects.filter(day=today, tab="ten").values_list("id", flat=True))
         self.client.get(reverse("accumulator"))
-        frozen_after = list(Multibet.objects.filter(day=today, tab="banker").values_list("id", flat=True))
+        frozen_after = list(Multibet.objects.filter(day=today, tab="ten").values_list("id", flat=True))
         self.assertEqual(frozen_before, frozen_after)
 
 
@@ -166,11 +165,11 @@ class HeldTipMultibetTests(TestCase):
                 match=match, source="bzzoiro", tip_type="free", prediction="Home Win",
                 odds=decimal.Decimal("1.50"), confidence=70, markets=_markets(rng),
             )
-        first = mbs.build_multibets(None, tab="banker")
+        first = mbs.build_multibets(None, tab="ten")
         used = {leg["match_id"] for mb in first for leg in mb["legs"]}
         self.assertTrue(used)
         Prediction.all_objects.filter(match_id__in=used).update(withheld=True)
-        after = mbs.build_multibets(None, tab="banker")
+        after = mbs.build_multibets(None, tab="ten")
         self.assertFalse(used & {leg["match_id"] for mb in after for leg in mb["legs"]})
 
 
@@ -194,10 +193,10 @@ class RebuildTodayTests(TestCase):
         from .test_accumulator_view import AccumulatorViewTests
         AccumulatorViewTests.setUp(self)
         self.today = timezone.localdate()
-        # a stale snapshot: one multibet with a 55% leg (below the banker floor)
+        # a stale snapshot: one multibet with one old short leg
         match = Match.objects.first()
         Match.objects.filter(pk=match.pk).update(kickoff=timezone.now() - timedelta(hours=1))  # started, so the page keeps it frozen
-        old = Multibet.objects.create(day=self.today, tab="banker", number=1,
+        old = Multibet.objects.create(day=self.today, tab="ten", number=1,
                                       combined_odds=decimal.Decimal("4.30"),
                                       combined_probability=decimal.Decimal("20.0"), source="live")
         from .models import MultibetLeg
@@ -206,7 +205,7 @@ class RebuildTodayTests(TestCase):
                                    odds_source="market", position=0)
 
     def _old_leg_present(self):
-        return Multibet.objects.filter(day=self.today, tab="banker", legs__probability__lt=72).exists()
+        return Multibet.objects.filter(day=self.today, tab="ten", combined_odds__lt=10).exists()
 
     def test_staff_post_replaces_todays_multibets_with_current_rules(self):
         self.assertTrue(self._old_leg_present())
@@ -215,11 +214,10 @@ class RebuildTodayTests(TestCase):
         response = self.client.post(reverse("accumulator"), {"rebuild": "1"})
         self.assertEqual(response.status_code, 302)
         self.assertFalse(self._old_leg_present())
-        rows = Multibet.objects.filter(day=self.today, tab="banker")
+        rows = Multibet.objects.filter(day=self.today, tab="ten")
         self.assertTrue(rows.exists())
         for mb in rows:
-            self.assertEqual(mb.legs.count(), 2)
-            self.assertTrue(all(leg.probability >= 72 for leg in mb.legs.all()))
+            self.assertGreaterEqual(mb.combined_odds, 10)
 
     def test_non_staff_post_changes_nothing(self):
         response = self.client.post(reverse("accumulator"), {"rebuild": "1"})

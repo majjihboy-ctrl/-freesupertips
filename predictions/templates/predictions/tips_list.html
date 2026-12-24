@@ -8,19 +8,9 @@
 {% block content %}
 <h1 class="page-title">{% if page_h1 %}{{ page_h1 }}{% else %}Football predictions — {{ active_date|date:"D, M jS, Y" }}{% endif %}</h1>
 
-<p class="tz-note">Kick-off times in {{ tz_label }}</p>
-<div class="day-tabs-wrap">
-    <div class="day-tabs" role="tablist" aria-label="Filter tips by day">
-        {% for tab in day_tabs %}
-        <a href="{{ tab.url }}"
-           class="day-tab{% if tab.active %} is-active{% endif %}"
-           role="tab"
-           aria-selected="{% if tab.active %}true{% else %}false{% endif %}">{{ tab.label }}</a>
-        {% endfor %}
-    </div>
-</div>
+<div class="mp-days" role="tablist" aria-label="Filter by date">{% for tab in day_tabs %}<a class="mp-day{% if tab.active %} is-active{% endif %}" href="{{ tab.url }}">{{ tab.label }}</a>{% endfor %}</div>
 
-<div class="day-tabs-wrap">
+{% if market_param != "all" %}<div class="day-tabs-wrap">
     <div class="day-tabs" role="tablist" aria-label="Filter tips by market">
         {% for tab in market_tabs %}
         <a href="{{ tab.url }}"
@@ -29,18 +19,9 @@
            aria-selected="{% if tab.active %}true{% else %}false{% endif %}">{{ tab.label }}</a>
         {% endfor %}
     </div>
-</div>
-
-<div class="match-list">
+</div>{% endif %}
+{% include "predictions/_money_picks.html" %}
+<div class="mp-match-list">
 {% include "predictions/_fixture_cards.html" %}
-</div>
-
-<div class="home-vip-bar">
-    <a href="{% url 'accumulator' %}" class="home-vip-primary">
-        <span>Daily Acca</span>
-    </a>
-    {% if vip_on_sale %}<a href="{% url 'upgrade' %}" class="home-vip-secondary">
-        <span>Upgrade</span>
-    </a>{% endif %}
 </div>
 {% endblock %}

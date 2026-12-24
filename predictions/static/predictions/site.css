@@ -964,3 +964,25 @@ main form + p a, main form ~ p a{display:inline-flex;align-items:center;min-heig
 .mn-nums dd{font-size:18px;font-weight:700}
 .is-up{color:#34d399}.is-down{color:#f87171}
 .mx-card.is-money{border-color:var(--mp-amber)}
+
+/* ---- the whole site counts money ---- */
+.mp-bottom-nav{grid-template-columns:repeat(2,1fr)}
+.mn-heading{margin:4px 0 12px;color:#f8fafc;font-size:19px;font-weight:800;letter-spacing:-.01em}
+.mn-list{margin-bottom:10px}
+.mn-note{margin:0 2px 26px;color:#8494aa;font-size:12px}
+.mn-card{background:linear-gradient(180deg,#0f211c,var(--mp-surface) 55%)}
+.mn-card.is-weak{background:var(--mp-surface)}
+.mp-tip-line{border-left:3px solid transparent}
+.mp-tip-line.is-good{border-left-color:var(--mp-emerald)}
+.mp-tip-pick small,.mp-tip-pay small{display:block;color:#8494aa;font-size:12px;font-weight:500}
+.mp-tip-pick small b{color:#6ee7b7}
+.mp-tip-pay{flex:none;text-align:right}
+.mp-tip-pay b{font-size:17px;font-weight:800}
+.mp-tip-line.is-good .mp-tip-pay b{color:#34d399}
+.mx-hint{color:#8494aa;font-size:12px;font-weight:500}
+.mx-card.is-money{border-color:#10b98155;background:linear-gradient(180deg,#0f211c,var(--mp-surface) 60%)}
+.mx-card.is-money .mn-pick{margin-bottom:14px}
+.slip-nums{margin:14px 0 12px}
+.slip-flag{margin-bottom:14px}
+.slip-flag{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.slip-hint{color:#a3b2c5;font-size:13px}

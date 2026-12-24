@@ -108,7 +108,7 @@ class HomeRedesignTests(TestCase):
         html = self.client.get(reverse("home")).content.decode()
         self.assertNotIn('name="keywords"', html)
         self.assertIn("Filter by date", html)
-        self.assertIn("How the model works", html)
+        self.assertIn("How it works", html)
 
     def test_how_it_works_page(self):
         r = self.client.get(reverse("how_it_works"))

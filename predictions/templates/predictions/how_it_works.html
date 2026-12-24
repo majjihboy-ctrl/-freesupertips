@@ -19,7 +19,10 @@
   <h2>Money picks and tax</h2>
   <p>In Kenya 5% is taken from what you deposit and another 5% from what the bookmaker pays you. A bet only breaks even over time when <em>chance × odds</em> is at least {{ money.need }}. Depositing KSh {{ money.stake }} for one winning bet gives you back:</p>
   <p>{% for odds, back in money.example %}odds {{ odds|floatformat:2 }} = <strong>KSh {{ back }}</strong>{% if not forloop.last %} · {% endif %}{% endfor %}</p>
-  <p>Money picks have odds from 1.80 to 3.50. If nothing beats the tax on a day, the closest pick is shown and marked “Below tax line”. These picks lose often, and nothing here is guaranteed to make a profit.</p>
+  <p>Money picks have odds from 1.80 to 3.50. If nothing beats the tax on a day, the closest pick is shown and marked “Below tax line”. “Lowest odds” is the smallest price worth taking: if your bookmaker pays less, skip the bet. Odds under 1.20 are not listed. These picks lose often, and nothing here is guaranteed to make a profit.</p>
+
+  <h2>Multibets</h2>
+  <p>Every multibet has combined odds of 10 or more. All legs must win, so expect a 10-odds slip to win about 1 time in 10 at best, and to lose many days in a row.</p>
 
   <h2>Risk</h2>
   <p>Betting carries risk and you can lose money. Only stake what you can afford to lose, and 18+ only. If gambling is a problem for you or someone you know, stop and seek help.</p>

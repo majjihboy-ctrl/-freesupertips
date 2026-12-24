@@ -27,7 +27,7 @@ from django_ratelimit.decorators import ratelimit
 from .models import Prediction, Profile, Match, VIPCode
 from .market_picks import extract_market_candidates, edge_percent, is_credible_price, VALUE_MIN_EDGE
 from . import bigger_odds, match_board, money, pick_engine
-from .market_data import market_odds_for_leg
+from .market_data import market_odds_for_leg, price_for_pick
 from .league_order import league_sort_key, league_priority, TICKER_MAX_PRIORITY
 from .templatetags.predictions_extras import assign_codes
 from .multibets import (
@@ -303,7 +303,7 @@ def accumulator(request):
         "min_odds": mbs.tab_odds_window(tab)[0],
         "max_odds": mbs.tab_odds_window(tab)[1],
         "min_conf": mbs.tab_min_confidence(tab),
-        "tier": mbs.TIERS.get(tab),
+        "tier": mbs.BIG_TIERS.get(tab) or mbs.TIERS.get(tab),
         "worth_margin_pct": round((mbs.WORTH_PLAYING_MARGIN - 1) * 100),
         "is_vip": _vip_status(request),
         "tabs": tabs,
@@ -326,9 +326,6 @@ def home(request):
                         permanent=True)
     data = _fixtures_context(request, "free", "home")
 
-    today_start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
-    today_end = today_start + timedelta(days=1)
-
     # Only matches that have actually kicked off recently: a stale or wrongly
     # flagged "live" row must never be pinned to the top of the page.
     now = timezone.now()
@@ -341,18 +338,6 @@ def home(request):
     # the first thing a visitor should see.
     data["live_matches"] = [m for m in live_qs if league_priority(m.league) <= TICKER_MAX_PRIORITY][:4]
 
-
-    data["banker"] = (
-        Prediction.objects.filter(
-            source="bzzoiro",
-            match__kickoff__gte=today_start,
-            match__kickoff__lt=today_end,
-            match__status="scheduled",
-        )
-        .select_related("match", "match__league", "match__home_team", "match__away_team")
-        .order_by("-confidence", "match__kickoff", "pk")  # fixed order on ties
-        .first()
-    )
 
     data["is_vip"] = _vip_status(request)
     return render(request, "predictions/home.html", data)
@@ -467,6 +452,26 @@ def _risk_rows(f, state):
                              "market_type": getattr(tip, f"{prefix}_market_type"),
                              "odds": getattr(tip, f"{prefix}_odds"),
                              "real": getattr(tip, f"{prefix}_real")})
+    # One price per bet across the site: the newest bookmaker price before
+    # kick-off, and for a saved money pick the price it was saved at after it.
+    saved = getattr(match, "money_pick", None) if state != "open" else None
+    for row in rows:
+        price = price_for_pick(match.market_odds, row["market_type"], row["label"], home, away)
+        if price and is_credible_price(row["conf"], price):
+            row["odds"], row["real"] = round(price, 2), True
+        if saved and (saved.label, saved.market_type) == (row["label"], row["market_type"]):
+            row["odds"], row["real"] = saved.odds, saved.real
+    # Prices too small to be worth the risk are not listed.
+    worth = [r for r in rows if r["odds"] and float(r["odds"]) >= money.MIN_SHOWN_ODDS]
+    if not worth and state == "open" and not f.get("market_override"):
+        option = money.best_option(tip, pick_engine.load_stats())
+        if option:
+            worth = [{"label": option["label"], "conf": option["chance"], "market_type": option["market_type"],
+                      "odds": option["odds"], "real": option["real"]}]
+    rows = worth or [max(rows, key=lambda r: float(r["odds"] or 0))]
+    for row in rows:
+        row["back"] = money.take_home(row["odds"]) if row["odds"] else None
+        row["beats_tax"] = money.beats_tax(row["conf"], row["odds"], row["real"])
     names = dict(bigger_odds.LEVELS)
     order = list(names)
     for row in rows:
@@ -581,7 +586,7 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
         for key, label in MARKET_TABS
     ]
 
-    cache_key = f"predictions_list_v8_{tip_type}_{day_param}_{market_param}"
+    cache_key = f"predictions_list_v9_{tip_type}_{day_param}_{market_param}"
     fixtures = cache.get(cache_key)
     if fixtures is None:
         day_start = timezone.make_aware(datetime.combine(active_date, datetime.min.time()))
@@ -589,7 +594,7 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
 
         matches = (
             Match.objects.filter(kickoff__gte=day_start, kickoff__lt=day_end)
-            .select_related("league", "home_team", "away_team")
+            .select_related("league", "home_team", "away_team", "money_pick")
             .prefetch_related(
                 Prefetch(
                     "predictions",
@@ -640,9 +645,11 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
         if f["home_code"] == f["away_code"]:                  # cross-league cup tie
             f["away_code"] = f["away_code"][:2] + "2"
 
-    money_ids = money.match_ids(active_date)
-    for f in fixtures:
-        f["is_money"] = f["match"].pk in money_ids
+    # The day's money picks lead the page; their matches are not listed twice.
+    picks = _money_rows(active_date, now) if market_param == "all" else []
+    picked = {p["match"].pk for p in picks}
+    listed = fixtures
+    fixtures = [f for f in fixtures if f["match"].pk not in picked]
 
     # What is on now, then what is next, then what is over (latest first).
     # Games kicking off together are ordered by league.
@@ -661,7 +668,10 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
     )
 
     return {
-        "fixtures": fixtures,
+        "fixtures": listed,
+        "money_picks": picks,
+        "stake": money.STAKE,
+        "running": money.running_profit() if day_param == "today" and _is_admin(request) else None,
         "fixture_sections": fixture_sections,
         "other_matches": _other_matches(active_date, now) if market_param == "all" else [],
         "tip_type": tip_type,
@@ -790,8 +800,8 @@ def _render_match(request, match, tip_type):
     fixture = _annotate_fixture({"match": match, "top_tip": primary}, timezone.now())
     saved = getattr(match, "money_pick", None)
     if saved:
-        fixture["money"] = {"label": saved.label, "market_type": saved.market_type, "conf": saved.chance,
-                            "odds": saved.odds, "real": saved.real, "back": money.take_home(saved.odds)}
+        row = money.row_for(saved)
+        fixture["money"] = dict(row, conf=row["chance"], state=fixture["state"])
     board = match_board.build(primary.markets, match.home_team.name, match.away_team.name,
                               fixture["tips"] + ([fixture["money"]] if saved else []), pick_engine.load_stats(), match.league_id)
     return render(request, "predictions/match_tips.html", {
@@ -891,25 +901,16 @@ def results(request):
 
 
 def money_page(request):
-    """The day's picks chosen for what they pay after tax (see money.py). The
-    running profit is the owner's own: staff accounts only."""
-    today = timezone.localdate()
-    key = request.GET.get("day", "today")
-    if key not in _DAY_OFFSETS:
-        key = "today"
-    day = today + timedelta(days=_DAY_OFFSETS[key])
-    now = timezone.now()
+    """The money picks are the front page now; old links go to their day."""
+    day = request.GET.get("day", "today")
+    return redirect(tips_url(day if day in _DAY_OFFSETS else "today"))
+
+
+def _money_rows(day, now):
     picks = money.picks_for(day)
     for p in picks:
         p["state"] = _tip_state(p["match"], now)
-    return render(request, "predictions/money.html", {
-        "picks": picks,
-        "day_tabs": [{"url": reverse("money") + ("" if k == "today" else f"?day={k}"),
-                      "label": _DAY_LABELS.get(off, (today + timedelta(days=off)).strftime("%a %d")),
-                      "active": k == key} for k, off in _DAY_OFFSETS.items()],
-        "stake": money.STAKE,
-        "running": money.running_profit() if _is_admin(request) else None,
-    })
+    return picks
 
 
 def upgrade(request):
