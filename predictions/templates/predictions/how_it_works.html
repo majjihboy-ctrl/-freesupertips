@@ -1,6 +1,6 @@
 {% extends "predictions/base.html" %}
 {% block title %}How MatchPro tips work — probabilities, odds and tax{% endblock %}
-{% block meta_desc %}What win probability and fair odds mean on MatchPro, and how Money picks count Kenyan betting tax.{% endblock %}
+{% block meta_desc %}What win probability and fair odds mean on MatchPro, and how we choose the best picks.{% endblock %}
 
 {% block content %}
 <div class="calls how-page">
@@ -16,9 +16,9 @@
   <h2>Fair odds vs market odds</h2>
   <p><strong>Fair odds</strong> are simply 100 divided by the win probability: the price at which the pick would break even if the model were right. They are not a bookmaker's price. <strong>Market odds</strong> are the consensus bookmaker price we fetch for the same selection when it is available. Your bookmaker's price will differ, so always check it before you bet.</p>
 
-  <h2>Money picks and tax</h2>
-  <p>In Kenya 5% is taken from what you deposit and another 5% from what the bookmaker pays you. A bet only breaks even over time when <em>chance × odds</em> is at least {{ tax_line }}. In draw no bet a draw only returns your stake, and we count that.</p>
-  <p>Money picks have odds from 1.80 to 3.50. If nothing beats the tax on a day, the closest pick is shown and marked “Below tax line”. “Lowest odds” is the smallest price worth taking: if your bookmaker pays less, skip the bet. Odds under 1.20 are not listed. These picks lose often, and nothing here is guaranteed to make a profit.</p>
+  <h2>Best picks and tax</h2>
+  <p>Up to three a day, likeliest first. A best pick has a chance of at least 65%, a real bookmaker price from 1.25 to 1.60, and a chance close to the one that price implies. If our model likes a bet much more than the bookmakers do, we leave it out: they are usually right. Some days have no best pick. Expect about one in three to lose.</p>
+  <p>Likely to win does not mean profitable. In Kenya 5% is taken from what you deposit and another 5% from what the bookmaker pays you, so a bet only breaks even over time when <em>chance × odds</em> is at least {{ tax_line }}. In draw no bet a draw only returns your stake, and we count that. Picks under that are marked “Below tax line”, and at these prices that is nearly all of them. “Lowest odds” is the price at which the bet would break even. Odds under 1.20 are not listed.</p>
 
   <h2>Multibets</h2>
   <p>Multibets are short: two matches at total odds of 1.80 to 2.50, or three at 2.50 to 4.00. Each leg has a real bookmaker price from 1.25 to 1.60, a chance of at least 65%, and a chance close to what the price implies. There are up to six of each a day, and none when nothing fits. You do not need to play them all: more slips means more money at risk, and the first one is the likeliest.</p>

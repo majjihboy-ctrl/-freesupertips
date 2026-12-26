@@ -73,13 +73,13 @@ class MatchPageTests(TestCase):
                                  kickoff=timezone.now() + timedelta(hours=2))
         Prediction.objects.create(match=m, source="bzzoiro", prediction="Under 2.5 Goals", market_type="over_under",
                                   odds=Decimal("1.43"), confidence=70, markets=MARKETS,
-                                  big_label="Home Win", big_market_type="match_result", big_confidence=40,
-                                  big_odds=Decimal("2.84"), big_real=True)
+                                  alt_label="Home Win", alt_market_type="match_result", alt_confidence=60,
+                                  alt_odds=Decimal("1.70"), alt_real=True)
         r = self.client.get(m.get_absolute_url())
         self.assertContains(r, 'class="mp-level mp-level-', count=2)
         self.assertContains(r, "Raja to win")
         self.assertContains(r, "Bet on Mozzart")
-        self.assertEqual(_result(r.context["board"])["home"], 40)
+        self.assertEqual(_result(r.context["board"])["home"], 60)
 
 
 class AssetVersionTests(TestCase):

@@ -11,7 +11,7 @@ from datetime import timedelta
 from django.utils import timezone
 
 from . import multibet_service as mbs
-from . import pick_engine
+from . import money, pick_engine
 from .models import Multibet, Prediction
 
 ENOUGH = 100      # settled slips below this say very little
@@ -91,9 +91,15 @@ def run_report(days=90, split=0.7):
          p.match.home_score, p.match.away_score, p.match.league_id) for p in train)
 
     results, unpriced, singles = defaultdict(list), defaultdict(int), []
+    old_picks, best_picks = [], []
     tabs = list(mbs.BIG_TIERS) + list(mbs.SMALL_TIERS)
     for day in sorted(by_day):
         leg_seen = set()
+        for picks, rows in zip((old_picks, best_picks), _day_picks(by_day[day], stats)):
+            for o in rows:
+                profit = mbs.slip_profit([(_grade(o), o["odds"])])
+                if profit is not None:
+                    picks.append((profit, o["chance"]))
         for tab in tabs:
             for slip in mbs.assemble_tab(tab, by_day[day], stats):
                 if any(leg["odds_source"] != "market" for leg in slip["legs"]):
@@ -119,11 +125,32 @@ def run_report(days=90, split=0.7):
             if unpriced[tab]:
                 out.append(f"      plus {unpriced[tab]} slips without real bookmaker prices, not counted")
     out.append(_line("New legs, bet as singles", singles))
+    out += ["", "SINGLE PICKS - up to three a day"]
+    out.append(_line("Old: money picks", old_picks))
+    out.append(_line("New: best picks", best_picks))
     out += ["",
             "Positive 'per 100 staked' = profit before tax. If the new slips are negative over 100+",
             "slips, they lose money and should not be sold or bet on. If 'won' is well below",
             "'expected', the model is too confident."]
     return out
+
+
+def _day_picks(preds, stats):
+    """(old money picks, new best picks) of one day. The old rule: best chance
+    x odds at 1.80 to 3.50, up to 12 points above the bookmakers."""
+    old, new = [], []
+    value = lambda o: money.expected_return(o["chance"], o["odds"], o["draw"] or 0.0)
+    for p in preds:
+        options = list(money.priced_options(p, stats))
+        long = [o for o in options if 1.80 <= o["odds"] <= 3.50 and o["chance"] - 100.0 / o["odds"] <= 12]
+        if long:
+            old.append(max(long, key=value))
+        likely = [o for o in options if money.is_likely(o)]
+        if likely:
+            new.append(max(likely, key=lambda o: (o["chance"], o["odds"])))
+    old = [o for o in old if o["beats_tax"]]
+    return (sorted(old, key=value, reverse=True)[:money.PER_DAY],
+            sorted(new, key=lambda o: (-o["chance"], -o["odds"]))[:money.PER_DAY])
 
 
 def _grade(leg):

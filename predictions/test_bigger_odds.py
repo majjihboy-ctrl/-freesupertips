@@ -21,7 +21,7 @@ class ChooseTests(TestCase):
         medium = bigger_odds.choose("medium", MARKETS, "A", "B")
         high = bigger_odds.choose("high", MARKETS, "A", "B")
         self.assertGreaterEqual(low["chance"], 70)
-        self.assertTrue(50 <= medium["chance"] < 70)
+        self.assertTrue(60 <= medium["chance"] < 70)
         self.assertLess(high["chance"], 50)
         self.assertTrue(Decimal("2.00") <= high["odds"] <= Decimal("3.50"))
 
@@ -52,15 +52,17 @@ class CardAndRecordTests(TestCase):
                                              market_type="over_under", odds=Decimal("1.22"),
                                              confidence=82, markets=MARKETS)
 
-    def test_card_shows_three_levels(self):
+    def test_card_has_two_levels_and_no_unlikely_tip(self):
         p = self.make(timezone.now() + timedelta(minutes=5))
         pick_holds.evaluate_holds()
         p.refresh_from_db()
-        self.assertTrue(p.alt_label and p.big_label)
+        self.assertGreaterEqual(p.alt_confidence, bigger_odds.TIP_MIN)
+        self.assertEqual((p.big_label, p.big_confidence), ("", None))
         if timezone.localdate(p.match.kickoff) == timezone.localdate():
             page = self.client.get(p.match.get_absolute_url())
-            for level in ("low", "medium", "high"):
+            for level in ("low", "medium"):
                 self.assertContains(page, f'data-level="{level}"')
+            self.assertNotContains(page, 'data-level="high"')
 
     def test_frozen_once_locked(self):
         p = self.make(timezone.now() + timedelta(days=2))

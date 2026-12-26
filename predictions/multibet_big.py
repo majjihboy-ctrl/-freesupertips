@@ -1,7 +1,7 @@
 """Multibets that pay: combined odds of 10 or more.
 
 Each slip joins one selection from each of several matches. The legs are the
-same kind of bet as a money pick (see money.py): mid prices with a chance not
+bets the old money picks used: mid prices with a chance not
 far above the bookmaker's own, chosen so that chance x odds of the whole slip
 is as high as possible inside the tab's odds window. Real bookmaker prices are
 used first; if they cannot reach the window, longer legs are allowed, and

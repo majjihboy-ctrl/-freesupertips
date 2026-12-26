@@ -351,7 +351,7 @@ _DAY_LABELS = {-1: "Yesterday", 0: "Today", 1: "Tomorrow"}
 
 MARKET_TABS = [
     ("all", "All"),
-    ("money", "Money picks"),
+    ("money", "Best picks"),
     *((key, spec[0]) for key, spec in match_list.MARKETS.items()),
     ("corners", "Corners"),
     ("score", "Correct score"),
@@ -454,10 +454,14 @@ def _risk_rows(f, state):
             row["odds"], row["real"] = round(price, 2), True
         if saved and (saved.label, saved.market_type) == (row["label"], row["market_type"]):
             row["odds"], row["real"] = saved.odds, saved.real
+    if state == "open":
+        # Tips saved before unlikely ones were dropped. They stay on matches
+        # already under way, so a lost one is not quietly removed.
+        rows = [r for r in rows if (r["conf"] or 0) >= bigger_odds.TIP_MIN] or rows
     # Prices too small to be worth the risk are not listed.
     worth = [r for r in rows if r["odds"] and float(r["odds"]) >= money.MIN_SHOWN_ODDS]
     if not worth and state == "open" and not f.get("market_override"):
-        option = money.best_option(tip, pick_engine.load_stats())
+        option = money.replacement(tip, pick_engine.load_stats())
         if option:
             worth = [{"label": option["label"], "conf": option["chance"], "market_type": option["market_type"],
                       "odds": option["odds"], "real": option["real"]}]
@@ -504,7 +508,7 @@ MARKET_SLUG_BY_KEY = {v: k for k, v in MARKET_SLUGS.items()}
 OLD_MARKET_SLUGS = {"over-under-goals": "over_25"}     # retired page -> nearest list
 MARKET_TITLES = {
     "all": "Football",
-    "money": "Money picks: football",
+    "money": "Best",
     "match_result": "Straight win",
     "over_15": "Over 1.5 goals",
     "over_25": "Over 2.5 goals",
@@ -662,7 +666,7 @@ def _fixtures_context(request, tip_type, tabs_url_name=None, tabs_url_args=None,
     elif market_param in match_list.MARKETS:
         chosen = match_list.for_market(fixtures, market_param)
     else:
-        chosen = [(f, match_list.main_tip(f["tips"])) for f in fixtures]
+        chosen = [(f, match_list.main_tip(f["tips"], active_date)) for f in fixtures]
     rows = [match_list.row(f["match"], f["state"], tip, f.get("home_code", ""), f.get("away_code", ""))
             for f, tip in chosen]
     if market_param == "all":

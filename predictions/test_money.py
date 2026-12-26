@@ -42,59 +42,65 @@ class MoneyBase(TestCase):
 
 
 class MoneyPickTests(MoneyBase):
-    def test_only_picks_that_beat_the_tax_and_at_most_three(self):
-        good = [self.match(50, 2.40, hours=3 + i) for i in range(4)]      # 0.50 x 2.40 = 1.20
-        self.match(50, 2.10)                                              # 1.05: below the tax line
-        rows = money.picks_for(timezone.localdate())
-        self.assertEqual(len(rows), 3)
-        self.assertTrue(all(r["beats_tax"] for r in rows))
-        self.assertTrue({r["match"].pk for r in rows} <= {m.pk for m in good})
+    def picks(self, days=0):
+        return money.picks_for(timezone.localdate() + timedelta(days=days))
 
-    def test_a_day_with_matches_is_never_empty(self):
-        self.match(50, 2.05)
-        rows = money.picks_for(timezone.localdate())
-        self.assertEqual([r["beats_tax"] for r in rows], [False])
-        m = Match.objects.get()
+    def test_likeliest_first_and_at_most_three(self):
+        for chance, price in ((66, 1.52), (70, 1.43), (68, 1.47), (73, 1.37)):
+            self.match(chance, price)
+        self.assertEqual([r["chance"] for r in self.picks()], [73, 70, 68])
+
+    def test_unlikely_or_doubtful_bets_are_never_picked(self):
+        self.match(50, 2.40)       # half of these lose, however well they pay
+        self.match(64, 1.56)       # just under the floor
+        self.match(75, 1.55)       # bookmakers say 65%, we say 75%: missing news, not a gift
+        self.match(80, 1.22)       # pays too little for the risk
+        self.match(70, None)       # no bookmaker price
+        self.assertEqual(self.picks(), [])
+        page = self.client.get("/")
+        self.assertIsNone(page.context["day_pick"])
+        self.assertEqual(self.client.get("/football-tips/money-picks/").status_code, 200)
+
+    def test_under_15_goals_is_not_picked_when_unlikely(self):
+        m = self.match(40, None)
+        Match.objects.filter(pk=m.pk).update(market_odds={"odds": {"under_15_goals": 3.40, "over_15_goals": 1.36}})
+        Prediction.objects.filter(match=m).update(markets={"over_under": {"prob_over_15": 73}}, confidence=73)
+        self.assertEqual([r["label"] for r in self.picks()], ["Over 1.5 Goals"])
+
+    def test_pick_below_the_tax_line_says_so(self):
+        m = self.match(70, 1.43)
+        self.assertFalse(self.picks()[0]["beats_tax"])
         self.assertContains(self.client.get(m.get_absolute_url()), "Below tax line")
-        self.assertContains(self.client.get("/football-tips/money-picks/"), m.get_absolute_url())
-
-    def test_no_bookmaker_price_still_gives_a_marked_pick(self):
-        self.match(48, None)
-        row = money.picks_for(timezone.localdate())[0]
-        self.assertFalse(row["real"] or row["beats_tax"])
-
-    def test_price_that_looks_too_good_is_ignored(self):
-        self.match(55, 3.40)       # bookmakers say 29%, we say 55%: missing news, not a gift
-        self.assertFalse(any(r["real"] and r["label"] == "Home Win" for r in money.picks_for(timezone.localdate())))
 
     def test_saved_picks_do_not_change_when_prices_move(self):
-        m = self.match(50, 2.40)
+        m = self.match(70, 1.43)
         money.save_today()
-        Match.objects.filter(pk=m.pk).update(market_odds={"odds": {"home_win": 1.50}})
+        Match.objects.filter(pk=m.pk).update(market_odds={"odds": {"home_win": 1.90}})
         cache.clear()
         money.save_today()
-        self.assertEqual(float(MoneyPick.objects.get().odds), 2.40)
+        self.assertEqual(float(MoneyPick.objects.get().odds), 1.43)
 
-    def test_a_better_pick_found_later_is_added(self):
-        self.match(50, 2.05)
+    def test_free_places_are_filled_later_but_never_beyond_three(self):
+        self.match(70, 1.43)
         money.save_today()
-        self.match(50, 2.40)
+        for _ in range(4):
+            self.match(72, 1.39)
         money.save_today()
-        self.assertEqual(MoneyPick.objects.filter(beats_tax=True).count(), 1)
-        self.assertEqual(MoneyPick.objects.count(), 2)
+        money.save_today()
+        self.assertEqual([r["chance"] for r in self.picks()], [70, 72, 72])
 
     def test_future_days_are_a_preview_and_not_saved(self):
-        self.match(50, 2.40, hours=24)
-        self.assertEqual(len(money.picks_for(timezone.localdate() + timedelta(days=1))), 1)
+        self.match(70, 1.43, hours=24)
+        self.assertEqual(len(self.picks(1)), 1)
         self.assertFalse(MoneyPick.objects.exists())
 
     def test_match_page_and_home_card_carry_the_pick(self):
-        m = self.match(50, 2.40)
+        m = self.match(70, 1.43)
         money.save_today()
         self.assertContains(self.client.get("/"), "Pick of the day")
         page = self.client.get(m.get_absolute_url())
-        self.assertContains(page, "Money pick")
-        self.assertEqual(page.context["board"]["result"][0]["pct"], 50)
+        self.assertContains(page, "Best pick")
+        self.assertEqual(page.context["board"]["result"][0]["pct"], 70)
 
 
 class OnePriceTests(MoneyBase):
@@ -102,29 +108,34 @@ class OnePriceTests(MoneyBase):
         self.assertRedirects(self.client.get("/money/"), "/")
         self.assertEqual(self.client.get("/money/?day=tomorrow")["Location"], "/football-tips/tomorrow/")
 
-    def test_price_drop_before_kickoff_is_shown_and_flagged(self):
-        m = self.match(50, 2.40)
+    def test_price_change_before_kickoff_is_shown_and_flagged(self):
+        m = self.match(70, 1.43)
         money.save_today()
-        Match.objects.filter(pk=m.pk).update(market_odds={"odds": {"home_win": 2.00}})
-        row = money.picks_for(timezone.localdate())[0]
-        self.assertEqual((row["odds"], row["beats_tax"]), (2.0, False))
+        for price, good in ((1.60, True), (1.35, False)):
+            Match.objects.filter(pk=m.pk).update(market_odds={"odds": {"home_win": price}})
+            row = money.picks_for(timezone.localdate())[0]
+            self.assertEqual((row["odds"], row["beats_tax"]), (price, good))
 
     def test_the_card_uses_the_newest_price(self):
-        for i in range(4):
-            self.match(50, 2.40 + i / 10, hours=3 + i)
-        m = self.match(50, 2.05, hours=8)
-        Prediction.objects.filter(match=m).update(big_label="Home Win", big_market_type="match_result",
-                                                  big_confidence=50, big_odds="1.90", big_real=True)
-        self.assertContains(self.client.get("/"), ">2.05</b>")
+        m = self.match(65, 1.62, tip=("Home Win", "match_result", 65))
+        self.assertContains(self.client.get("/"), ">1.62</b>")
+        Match.objects.filter(pk=m.pk).update(market_odds={"odds": {"home_win": 1.58}})
+        cache.clear()
+        self.assertContains(self.client.get("/football-tips/1x2/"), ">1.58</b>")
 
     def test_tiny_odds_are_not_listed(self):
-        for i in range(3):
-            self.match(50, 2.40 + i / 10, hours=3 + i)
-        m = self.match(50, 2.05, hours=8, tip=("Over 1.5 Goals", "over_under", 88))
-        Match.objects.filter(pk=m.pk).update(market_odds={"odds": {"home_win": 2.05, "over_15_goals": 1.05}})
+        m = self.match(62, 1.70, tip=("Over 1.5 Goals", "over_under", 88))
+        Match.objects.filter(pk=m.pk).update(market_odds={"odds": {"home_win": 1.70, "over_15_goals": 1.05}})
         html = self.client.get("/").content.decode()
         self.assertNotIn(">1.05</b>", html)
-        self.assertIn(m.get_absolute_url(), html)      # the match stays, with a tip worth taking
+        self.assertIn(">1.70</b>", html)               # the match stays, with a tip worth taking
+
+    def test_an_old_unlikely_tip_goes_before_kickoff_but_stays_once_started(self):
+        big = dict(big_label="Under 1.5 Goals", big_market_type="over_under", big_confidence=30, big_odds="3.30")
+        soon, started = self.match(60, None), self.match(60, None, hours=-1, status="live", home_score=0, away_score=0)
+        Prediction.objects.update(**big)
+        self.assertNotContains(self.client.get(soon.get_absolute_url()), 'data-level="high"')
+        self.assertContains(self.client.get(started.get_absolute_url()), 'data-level="high"')
 
     def test_lowest_odds_worth_taking(self):
         self.assertEqual(money.lowest_odds(50), 2.22)
@@ -144,16 +155,17 @@ class DrawNoBetTests(MoneyBase):
         self.assertTrue(money.beats_tax(60, lowest, draw=28))
         self.assertFalse(money.beats_tax(60, lowest - 0.01, draw=28))
 
-    def test_site_marks_it_below_the_tax_line(self):
+    def test_it_is_never_a_best_pick_but_old_ones_are_marked_right(self):
         m = self.match(43, None)
-        Match.objects.filter(pk=m.pk).update(market_odds={"odds": {"dnb_home": 1.85}})
+        Match.objects.filter(pk=m.pk).update(market_odds={"odds": {"dnb_home": 1.45}})
         Prediction.objects.filter(match=m).update(markets={
-            "match_result": {"prob_home": 43, "prob_draw": 28, "prob_away": 29}, "draw_no_bet": {"prob_home": 60}})
-        for _ in range(2):                                          # chosen, then read back
-            row = money.picks_for(timezone.localdate())[0]
-            self.assertEqual((row["market_type"], row["real"], row["beats_tax"], row["lowest"]),
-                             ("draw_no_bet", True, False, 1.92))
-        self.assertContains(self.client.get("/"), "Below tax line")
+            "match_result": {"prob_home": 43, "prob_draw": 28, "prob_away": 29}, "draw_no_bet": {"prob_home": 69}})
+        self.assertEqual(money.picks_for(timezone.localdate()), [])
+        MoneyPick.objects.create(match=m, day=timezone.localdate(), label=f"Draw No Bet: {m.home_team.name}",
+                                 market_type="draw_no_bet", chance=60, odds="1.85")
+        Match.objects.filter(pk=m.pk).update(market_odds={"odds": {"dnb_home": 1.85}})
+        row = money.picks_for(timezone.localdate())[0]
+        self.assertEqual((row["odds"], row["beats_tax"], row["lowest"]), (1.85, False, 1.92))
 
 
 class NoStatisticsTests(MoneyBase):

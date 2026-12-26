@@ -1,8 +1,8 @@
-"""Risk levels on a match card: low, medium and high.
+"""Risk levels on a match card.
 
-The main tip sits in whichever level its chance falls in. Two more can be
-added beside it: the other of low / medium ("alt") and a high-risk one paying
-2.00 or more ("big"). A real bookmaker price is used when one is quoted,
+The main tip sits in whichever level its chance falls in, and the other of low
+and medium ("alt") is added beside it. High-risk tips ("big", under 50%) are no
+longer made: they lose more often than they win. A real bookmaker price is used when one is quoted,
 otherwise the model's fair price (100 / probability), shown with "~". The
 choices are stored on the Prediction and frozen with the main tip on match day.
 Tips on one card never contradict each other: some scoreline wins them all.
@@ -15,6 +15,7 @@ from .market_picks import is_credible_price
 
 LOW_MIN = 70        # chance (%) at or above which a tip is low risk
 MEDIUM_MIN = 50     # ... medium risk; anything under is high risk
+TIP_MIN = 60        # no second tip under this: a 50% bet loses every other time
 LOW_MAX = 92        # near-certainties pay too little to be a tip
 TARGET_ODDS = 2.00
 MAX_ODDS = 3.50     # beyond this the chance is too small to call a tip
@@ -63,6 +64,8 @@ def choose(level, markets, home, away, market_odds=None, stats=None, league=None
     for c in _candidates(markets, home, away, market_odds, stats, league, list(taken)):
         if level_for(c["chance"]) != level:
             continue
+        if level == "medium" and c["chance"] < TIP_MIN:
+            continue
         if level == "low" and c["chance"] > LOW_MAX:
             continue
         if level == "high" and not TARGET_ODDS <= c["odds"] <= MAX_ODDS:
@@ -88,7 +91,7 @@ def apply(prediction, stats):
     alt = choose("medium" if main_level == "low" else "low", *args, taken=taken)
     if alt:
         taken.append(alt["cls"])
-    big = None if main_level == "high" else choose("high", *args, taken=taken)
+    big = None
 
     changed = False
     for fields, tip in ((ALT_FIELDS, alt), (BIG_FIELDS, big)):

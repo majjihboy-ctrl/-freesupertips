@@ -1,6 +1,8 @@
 """The match list: one tip per match, grouped by league, with a button for
 every kind of bet. Everything else about a match is one tap away on its page.
 """
+from datetime import date
+
 from . import bigger_odds, money, pick_engine
 from .league_order import league_sort_key
 from .market_data import price_for_pick
@@ -18,14 +20,18 @@ MARKETS = {
     "draw_no_bet": ("Draw no bet", ("dnb:home", "dnb:away"), 62),
     "double_chance": ("Double chance", ("dc:home_draw", "dc:away_draw", "dc:home_away"), 72),
 }
-FALLBACK = 3                      # a market with nothing that likely still lists its best few
-_MAIN_ORDER = ("medium", "low", "high")
+_MAIN_ORDER = ("low", "medium", "high")
+# Days before this one were shown medium first. They keep that order: showing
+# another tip now would rewrite which of them won.
+LOW_FIRST_FROM = date(2026, 12, 27)
+_OLD_ORDER = ("medium", "low", "high")
 
 
-def main_tip(tips):
-    """The one tip a match shows in the list. Chosen by risk level, which is
+def main_tip(tips, day):
+    """The one tip a match shows in the list: the safest. Chosen by risk level, which is
     fixed for the day, so the tip does not change when prices move."""
-    return min(tips, key=lambda t: _MAIN_ORDER.index(t["level"])) if tips else None
+    order = _MAIN_ORDER if day >= LOW_FIRST_FROM else _OLD_ORDER
+    return min(tips, key=lambda t: order.index(t["level"])) if tips else None
 
 
 def _market_tip(fixture, classes, stats):
@@ -64,14 +70,11 @@ def grade(match, market_type, label):
 
 
 def for_market(fixtures, key):
-    """(fixture, tip) for every match that suits the market."""
+    """(fixture, tip) for every match likely enough for the market; [] when none is."""
     _button, classes, floor = MARKETS[key]
     stats = pick_engine.load_stats()
     found = [(f, tip) for f in fixtures if (tip := _market_tip(f, classes, stats))]
-    good = [(f, t) for f, t in found if t["conf"] >= floor and t["odds"] >= money.MIN_SHOWN_ODDS]
-    if good:
-        return good
-    return sorted(found, key=lambda ft: (ft[1]["odds"] < money.MIN_SHOWN_ODDS, -ft[1]["conf"]))[:FALLBACK]
+    return [(f, t) for f, t in found if t["conf"] >= floor and t["odds"] >= money.MIN_SHOWN_ODDS]
 
 
 def row(match, state, tip=None, home_code="", away_code="", prices=None):

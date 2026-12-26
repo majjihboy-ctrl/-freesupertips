@@ -35,7 +35,7 @@
 </section>
 
 {% if fixture.money %}{% with p=fixture.money %}<section class="mx-card is-money">
-    <h2 class="mx-title">Money pick <span class="mn-flag{% if not p.beats_tax %} is-weak{% endif %}">{% if p.beats_tax %}Beats tax{% else %}Below tax line{% endif %}</span></h2>
+    <h2 class="mx-title">Best pick <span class="mn-flag{% if not p.beats_tax %} is-weak{% endif %}">{% if p.beats_tax %}Beats tax{% else %}Below tax line{% endif %}</span></h2>
     <div class="mn-pick"><strong>{{ p.label|pick_label:match }}{% include "predictions/_hit.html" with hit=p.hit %}</strong></div>
     {% include "predictions/_money_nums.html" %}
 </section>{% endwith %}{% endif %}

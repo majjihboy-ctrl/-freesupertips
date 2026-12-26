@@ -1,8 +1,6 @@
-from datetime import timedelta
+from datetime import date
 
 from django.test import SimpleTestCase
-from django.urls import reverse
-from django.utils import timezone
 
 from predictions import match_list
 from predictions.models import Match, Prediction
@@ -16,11 +14,12 @@ MARKETS = {
 
 
 class MainTipTests(SimpleTestCase):
-    def test_one_tip_medium_first(self):
-        tips = [{"level": "low"}, {"level": "medium"}, {"level": "high"}]
-        self.assertEqual(match_list.main_tip(tips)["level"], "medium")
-        self.assertEqual(match_list.main_tip([tips[2], tips[0]])["level"], "low")
-        self.assertIsNone(match_list.main_tip([]))
+    def test_safest_tip_first_and_past_days_keep_their_tip(self):
+        tips = [{"level": "high"}, {"level": "medium"}, {"level": "low"}]
+        self.assertEqual(match_list.main_tip(tips, date(2026, 12, 27))["level"], "low")
+        self.assertEqual(match_list.main_tip(tips, date(2026, 12, 26))["level"], "medium")
+        self.assertEqual(match_list.main_tip(tips[:2], date(2027, 1, 5))["level"], "medium")
+        self.assertIsNone(match_list.main_tip([], date(2027, 1, 5)))
 
 
 class ListPageTests(MoneyBase):
@@ -52,11 +51,11 @@ class ListPageTests(MoneyBase):
         self.assertEqual(self.row("/football-tips/over-2-5-goals/", m)["tip"]["label"], "Over 2.5 Goals")
         self.assertIn("Draw No Bet", self.row("/football-tips/draw-no-bet/", m)["tip"]["label"])
 
-    def test_a_bet_nobody_is_likely_to_win_still_lists_the_best_few(self):
-        for i in range(5):
-            self.add(hours=2 + i)
-        page = self.client.get("/football-tips/both-teams-to-score/")     # 40% everywhere
-        self.assertEqual(page.context["match_count"], match_list.FALLBACK)
+    def test_a_bet_that_is_not_likely_enough_is_not_listed(self):
+        self.add()
+        page = self.client.get("/football-tips/both-teams-to-score/")     # 40%
+        self.assertEqual(page.context["match_count"], 0)
+        self.assertContains(page, "No matches for this bet")
 
     def test_chance_is_the_one_on_the_match_page(self):
         m = self.add(tip=("Over 2.5 Goals", "over_under", 61))
@@ -77,21 +76,23 @@ class ListPageTests(MoneyBase):
         self.assertContains(r, "LIVE 1–1")
 
     def test_pick_of_the_day_stays_the_same(self):
-        self.match(50, 2.40, hours=6)
+        self.match(70, 1.43, hours=6)
         first = self.client.get("/").context["day_pick"]["match"].pk
-        self.match(50, 2.90, hours=3)
+        self.match(74, 1.35, hours=3)
         from django.core.cache import cache
         cache.clear()
         self.assertEqual(self.client.get("/").context["day_pick"]["match"].pk, first)
 
     def test_pick_below_the_tax_line_is_marked_and_shows_its_chance(self):
-        self.match(50, 2.05)                                    # 0.50 x 2.05 is under 1.108
-        self.assertContains(self.client.get("/"), "50% chance")
+        self.match(70, 1.43)                                    # 0.70 x 1.43 is under 1.108
+        self.assertContains(self.client.get("/"), "70% chance")
         for url in ("/", "/football-tips/money-picks/"):
             self.assertContains(self.client.get(url), "Below tax line", count=1)
 
     def test_pick_that_beats_the_tax_has_no_warning(self):
-        self.match(50, 2.40)
+        m = self.match(70, 1.43)
+        self.client.get("/")                                    # saved, then the price rises
+        Match.objects.filter(pk=m.pk).update(market_odds={"odds": {"home_win": 1.60}})
         for url in ("/", "/football-tips/money-picks/"):
             page = self.client.get(url)
             self.assertTrue(page.context["money_picks"])
