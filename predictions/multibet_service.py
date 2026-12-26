@@ -19,19 +19,22 @@ from .models import Multibet, MultibetLeg, Prediction
 from .multibets import assemble_multibets, assemble_targeted
 from .multibet_tiers import TIERS, assemble_tier, WORTH_PLAYING_MARGIN
 from .multibet_big import TIERS as BIG_TIERS, assemble as assemble_big
+from .multibet_small import TIERS as SMALL_TIERS, assemble as assemble_small
 from . import pick_engine
 
 ACCA_MIN_CONFIDENCE = 55
 HISTORY_DAYS = 14  # how far back the page lets people browse / reconstruct
+RECORD_DAYS = 60   # the public results list; matches are deleted after 90 days
 
-# Page tabs: by combined odds, 10 and up (see multibet_big.py). The third value
-# is None because a tab mixes markets.
-TABS = [(slug, spec["label"], None) for slug, spec in BIG_TIERS.items()]
-DEFAULT_TAB = "ten"
+# Page tabs: short slips only (see multibet_small.py). The third value is None
+# because a tab mixes markets.
+TABS = [(slug, spec["label"], None) for slug, spec in SMALL_TIERS.items()]
+DEFAULT_TAB = "double"
 
-# Retired tabs of the old "combined odds 4-5" builder. They are no longer built
-# or shown, but their saved rows still grade and appear in admin history.
+# Retired tabs. They are no longer built or shown, but their saved rows still
+# grade and appear in admin history.
 LEGACY_TABS = [
+    *((slug, spec["label"], None) for slug, spec in BIG_TIERS.items()),
     ("banker", "Banker", None),
     ("standard", "Standard", None),
     ("longshot", "Long shot", None),
@@ -177,6 +180,21 @@ def settle_multibet(leg_states):
     return "void"
 
 
+def slip_profit(legs):
+    """Profit on a 1-unit stake from [(leg state, odds)], or None while the slip
+    is unsettled. A void leg counts as odds 1.00, as a bookmaker pays it."""
+    status = settle_multibet([state for state, _odds in legs])
+    if status == "lost":
+        return -1.0
+    if status not in ("won", "void"):
+        return None
+    paid = 1.0
+    for state, odds in legs:
+        if state == "won":
+            paid *= float(odds)
+    return round(paid - 1.0, 2)
+
+
 # --------------------------------------------------------------------------
 # Building
 # --------------------------------------------------------------------------
@@ -186,12 +204,11 @@ def _day_bounds(day):
     return start, start + timedelta(days=1)
 
 
-def _build_tier(tab, qs):
-    """Options for a probability tier: every gradable selection with its
-    CALIBRATED probability (our own history, no bookmaker odds), then
-    assemble_tier() picks the legs. A real market price is attached where the
-    feed has one, only so the slip can show a true combined price."""
-    stats = pick_engine.load_stats()
+def assemble_tab(tab, qs, stats):
+    """Slips for one tab: every gradable selection with its CALIBRATED
+    probability and, where the feed has one, its bookmaker price, handed to
+    the tab's own builder."""
+    strict = tab in BIG_TIERS or tab in SMALL_TIERS
     seen_matches, options = set(), []
     for prediction in qs:
         if prediction.match_id in seen_matches:
@@ -201,10 +218,10 @@ def _build_tier(tab, qs):
         home, away = match.home_team, match.away_team
         for mtype, label, _raw, prob, cls in pick_engine.calibrated_selections(
                 prediction.markets, str(home), str(away), stats,
-                match.league_id if tab in BIG_TIERS else None):
-            if mtype == "double_chance" or (cls == "btts:no" and tab not in BIG_TIERS):
+                match.league_id if strict else None):
+            if mtype == "double_chance" or (cls == "btts:no" and not strict):
                 continue
-            if tab in BIG_TIERS and pick_engine.xg_conflict(cls, prediction.markets):
+            if strict and pick_engine.xg_conflict(cls, prediction.markets):
                 continue
             base = pick_engine.everyday_rate(cls, stats)
             option = {
@@ -221,6 +238,8 @@ def _build_tier(tab, qs):
             if price:
                 option["odds"], option["odds_source"] = price, "market"
             options.append(option)
+    if tab in SMALL_TIERS:
+        return assemble_small(options, tab)
     return assemble_big(options, tab) if tab in BIG_TIERS else assemble_tier(options, tab)
 
 
@@ -238,11 +257,15 @@ def build_multibets(market_type=None, day=None, upcoming_only=True, tab=None):
     ).select_related("match", "match__home_team", "match__away_team")
     if upcoming_only:
         qs = qs.filter(match__status="scheduled")
+        if tab in SMALL_TIERS:
+            # The status can lag behind the clock, and the public record must
+            # never hold a slip built around a game already being played.
+            qs = qs.filter(match__kickoff__gt=timezone.now())
     else:
         qs = qs.exclude(match__status__in=list(_NOT_PLAYED))
 
-    if tab in TIERS or tab in BIG_TIERS:
-        return _build_tier(tab, qs)
+    if tab in TIERS or tab in BIG_TIERS or tab in SMALL_TIERS:
+        return assemble_tab(tab, qs, pick_engine.load_stats())
 
     seen_matches = set()
     options = []
@@ -348,15 +371,26 @@ def _load(day, tab):
 def rebuild_today():
     """Admin tool: replace today's saved multibets, for every tab, with fresh
     ones built under the CURRENT rules. Only matches that have not kicked off
-    are used (a slip is never rebuilt around games already played), so the
-    new multibets are smaller than a full-day build. Returns {tab: count}."""
+    are used (a slip is never rebuilt around games already played). A slip
+    whose first game has started stays: it counts in the public record, and
+    swapping it could hide a loss. Returns {tab: count}."""
     today = timezone.localdate()
     counts = {}
     for slug, _label, market in TABS:
+        rows = _load(today, slug)
+        if _started(rows):
+            counts[slug] = len(rows)
+            continue
         built = build_multibets(market, day=today, upcoming_only=True, tab=slug)
         _save(today, slug, built, "live")
         counts[slug] = len(_load(today, slug))
     return counts
+
+
+def _started(rows):
+    now = timezone.now()
+    return any(leg.match.kickoff <= now or leg.match.status != "scheduled"
+               for mb in rows for leg in mb.legs.all())
 
 
 def get_multibets(day, tab):
@@ -383,9 +417,7 @@ def get_multibets(day, tab):
         return rows
 
     # today
-    now = timezone.now()
-    started = any(leg.match.kickoff <= now for mb in rows for leg in mb.legs.all())
-    if rows and started:
+    if _started(rows):
         return rows
     built = build_multibets(market, day=day, upcoming_only=True, tab=tab)
     if rows and _signature(built) == _saved_signature(rows):
@@ -417,15 +449,6 @@ def risk_profile(probability, n_legs):
     else:
         label, css = "Very high risk", "very-high"
     return {"label": label, "css": css, "one_in": one_in, "expected": expected, "many_legs": n_legs >= 8}
-
-
-def _after_tax(legs, probability):
-    """Whether the odds shown are worth the chance once tax is counted."""
-    from . import money
-    info = price_info(legs, probability)
-    odds, chance = info["headline"], float(probability or 0)
-    return {"lowest": money.lowest_odds(chance),
-            "beats_tax": money.beats_tax(chance, odds, info["basis"] == "market")}
 
 
 def price_info(legs, combined_probability):
@@ -503,7 +526,6 @@ def present(rows):
             "source": mb.source,
             "risk": risk_profile(mb.combined_probability, len(legs)),
             "price": price_info(legs, mb.combined_probability),
-            "after_tax": _after_tax(legs, mb.combined_probability),
             "weakest": weakest_leg(legs),
         })
     return out
@@ -561,6 +583,29 @@ def record_for_days(days=HISTORY_DAYS):
     return result
 
 
+def public_record(days=RECORD_DAYS):
+    """Every settled slip of the current tabs over the last `days` days, newest
+    first, with the profit at 1 unit each. Only slips saved before kick-off
+    count; ones rebuilt afterwards for the admin history never do."""
+    slugs = [slug for slug, _l, _m in TABS]
+    saved = (Multibet.objects
+             .filter(source="live", tab__in=slugs, day__gte=timezone.localdate() - timedelta(days=days))
+             .order_by("-day", "tab", "number")
+             .prefetch_related("legs__match__home_team", "legs__match__away_team"))
+    rows = []
+    for mb in saved:
+        legs = [(settle_leg(leg), leg.odds) for leg in mb.legs.all()]
+        profit = slip_profit(legs)
+        if profit is None:
+            continue
+        rows.append({"day": mb.day, "label": TAB_LABEL[mb.tab], "odds": mb.combined_odds,
+                     "status": settle_multibet([state for state, _odds in legs]), "profit": profit})
+    return {"rows": rows, "days": days,
+            "won": sum(1 for r in rows if r["status"] == "won"),
+            "lost": sum(1 for r in rows if r["status"] == "lost"),
+            "profit": round(sum(r["profit"] for r in rows), 2)}
+
+
 def parse_day(value):
     """?date=YYYY-MM-DD -> a date inside the browsable window, else today."""
     today = timezone.localdate()
@@ -577,8 +622,8 @@ def tab_odds_window(tab):
     """(min, max) combined odds a LEGACY tab aimed for; tiers have no odds target."""
     if tab == "mega":
         return MEGA["min_odds"], MEGA["max_odds"]
-    if tab in BIG_TIERS:
-        return BIG_TIERS[tab]["window"]
+    if tab in BIG_TIERS or tab in SMALL_TIERS:
+        return (BIG_TIERS.get(tab) or SMALL_TIERS[tab])["window"]
     if tab in TIERS:
         return None, None
     from .multibets import MIN_ODDS, MAX_ODDS
@@ -586,8 +631,8 @@ def tab_odds_window(tab):
 
 
 def tab_min_confidence(tab):
-    if tab in BIG_TIERS:
-        return BIG_TIERS[tab]["min_prob"]
+    if tab in BIG_TIERS or tab in SMALL_TIERS:
+        return (BIG_TIERS.get(tab) or SMALL_TIERS[tab])["min_prob"]
     if tab in TIERS:
         return TIERS[tab]["min_prob"]
     return MEGA["min_confidence"] if tab == "mega" else ACCA_MIN_CONFIDENCE

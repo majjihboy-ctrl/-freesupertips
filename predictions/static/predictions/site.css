@@ -1034,3 +1034,12 @@ a.ml-row:hover{background:#162033}
 }
 .ml-prices i{margin-right:4px;color:#8494aa;font-style:normal;font-size:12px}
 @media (min-width:900px){.ml-markets{flex-wrap:wrap}}
+.mn-nums .slip-often{font-size:15px;line-height:27px}
+.mb-record{margin:28px 0}
+.mb-record h2{margin-bottom:12px;font-size:18px}
+.mb-record ul{margin:14px 0;padding:0;list-style:none}
+.mb-record li{display:grid;grid-template-columns:1fr auto 76px;gap:12px;padding:10px 0;border-top:1px solid var(--mp-border);font-size:14px}
+.mb-record li b{text-align:right}
+.mb-record p{color:#a3b2c5;font-size:13px}
+.mb-record .is-up{color:#6ee7b7}
+.mb-record .is-down{color:#fca5a5}

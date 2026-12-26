@@ -2,6 +2,7 @@
 import decimal
 import random
 from datetime import datetime, timedelta
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
@@ -10,7 +11,7 @@ from django.utils import timezone
 
 from . import multibet_service as mbs
 from .models import League, Match, Multibet, Prediction, Team
-from .test_accumulator_view import _markets
+from .test_accumulator_view import _priced
 from .test_utils import freeze_clock
 
 
@@ -54,26 +55,29 @@ class GradingTests(SimpleTestCase):
 
 class PreviousDayResultsTests(TestCase):
     def setUp(self):
+        freeze_clock(self)
         # Multibet results are admin-only, so these tests act as staff.
         self.staff = get_user_model().objects.create_user("boss", password="pw", is_staff=True)
         self.client.force_login(self.staff)
         rng = random.Random(11)
-        league = League.objects.create(name="L", country="C")
+        leagues = [League.objects.create(name=f"L{n}", country="C") for n in range(5)]
         today = timezone.localdate()
         self.yesterday = today - timedelta(days=1)
         start = timezone.make_aware(datetime.combine(self.yesterday, datetime.min.time()))
         for i in range(50):
+            league = leagues[i % 5]
+            markets, prices = _priced(rng)
             home = Team.objects.create(name=f"H{i}", short_name=f"H{i:02d}", league=league)
             away = Team.objects.create(name=f"A{i}", short_name=f"A{i:02d}", league=league)
             match = Match.objects.create(
                 league=league, home_team=home, away_team=away, status="finished",
                 home_score=rng.randint(0, 4), away_score=rng.randint(0, 4),
                 home_corners=rng.randint(2, 9), away_corners=rng.randint(1, 8),
-                kickoff=start + timedelta(hours=10, minutes=i),
+                kickoff=start + timedelta(hours=10, minutes=i), market_odds=prices,
             )
             Prediction.objects.create(
                 match=match, source="bzzoiro", tip_type="free", prediction="Home Win",
-                odds=decimal.Decimal("1.50"), confidence=70, markets=_markets(rng),
+                odds=decimal.Decimal("1.50"), confidence=70, markets=markets,
             )
 
     def test_yesterday_is_rebuilt_saved_and_graded(self):
@@ -82,9 +86,9 @@ class PreviousDayResultsTests(TestCase):
         self.assertEqual(response.status_code, 200)
         multibets = response.context["multibets"]
         n = len(multibets)
-        self.assertTrue(1 <= n <= 3)
+        self.assertEqual(n, 1)
         for mb in multibets:
-            self.assertGreaterEqual(mb["combined_odds"], 10)
+            self.assertTrue(1.8 <= mb["combined_odds"] <= 2.5)
             self.assertIn(mb["status"], ("won", "lost"))
             self.assertEqual(mb["source"], "reconstructed")
             self.assertTrue(all(leg["state"] in ("won", "lost", "void") for leg in mb["legs"]))
@@ -97,12 +101,12 @@ class PreviousDayResultsTests(TestCase):
         self.assertNotContains(response, "Bet on Mozzart")
         self.assertContains(response, "Rebuilt after the games")
         # saved, so the second view reads the same rows
-        self.assertEqual(Multibet.objects.filter(day=self.yesterday, tab="ten").count(), n)
+        self.assertEqual(Multibet.objects.filter(day=self.yesterday, tab="double").count(), n)
         again = self.client.get(url).context["multibets"]
         self.assertEqual([m["combined_odds"] for m in again], [m["combined_odds"] for m in multibets])
 
     def test_other_tiers_work_for_past_days(self):
-        sizes = {"twenty": range(2, 7), "fifty": range(2, 7), "banker": (2,)}   # retired tabs still open for the admin
+        sizes = {"treble": (3,), "fifty": range(2, 7), "banker": (2,)}   # retired tabs still open for the admin
         for tab, allowed in sizes.items():
             response = self.client.get(
                 reverse("accumulator"), {"tab": tab, "date": self.yesterday.isoformat()})
@@ -123,29 +127,31 @@ class PreviousDayResultsTests(TestCase):
         today = timezone.localdate()
         start = timezone.make_aware(datetime.combine(today, datetime.min.time()))
         rng = random.Random(5)
-        league = League.objects.first()
+        leagues = list(League.objects.all())
         for i in range(50):
+            league = leagues[i % 5]
+            markets, prices = _priced(rng)
             home = Team.objects.create(name=f"TH{i}", short_name=f"T{i:02d}", league=league)
             away = Team.objects.create(name=f"TA{i}", short_name=f"U{i:02d}", league=league)
             # kickoffs in the future so the page can build them (clamped inside today)
             match = Match.objects.create(
                 league=league, home_team=home, away_team=away, status="scheduled",
-                kickoff=start + timedelta(hours=23, minutes=i % 59),
+                kickoff=start + timedelta(hours=23, minutes=i % 59), market_odds=prices,
             )
             Prediction.objects.create(
                 match=match, source="bzzoiro", tip_type="free", prediction="Home Win",
-                odds=decimal.Decimal("1.50"), confidence=70, markets=_markets(rng),
+                odds=decimal.Decimal("1.50"), confidence=70, markets=markets,
             )
         first = self.client.get(reverse("accumulator")).context["multibets"]
-        self.assertTrue(Multibet.objects.filter(day=today, tab="ten").exists())
+        self.assertTrue(Multibet.objects.filter(day=today, tab="double").exists())
         self.assertTrue(all(mb["status"] == "pending" for mb in first))
         # a game kicks off -> snapshot freezes: new fixtures no longer change it
         Match.objects.filter(
-            id__in=Multibet.objects.filter(day=today, tab="ten").values_list("legs__match_id", flat=True)[:1]
+            id__in=Multibet.objects.filter(day=today, tab="double").values_list("legs__match_id", flat=True)[:1]
         ).update(kickoff=timezone.now() - timedelta(minutes=5))
-        frozen_before = list(Multibet.objects.filter(day=today, tab="ten").values_list("id", flat=True))
+        frozen_before = list(Multibet.objects.filter(day=today, tab="double").values_list("id", flat=True))
         self.client.get(reverse("accumulator"))
-        frozen_after = list(Multibet.objects.filter(day=today, tab="ten").values_list("id", flat=True))
+        frozen_after = list(Multibet.objects.filter(day=today, tab="double").values_list("id", flat=True))
         self.assertEqual(frozen_before, frozen_after)
 
 
@@ -153,23 +159,25 @@ class HeldTipMultibetTests(TestCase):
     def test_match_with_a_held_tip_is_left_off_slips(self):
         freeze_clock(self)
         rng = random.Random(7)
-        league = League.objects.create(name="L", country="C")
+        leagues = [League.objects.create(name=f"L{n}", country="C") for n in range(5)]
         for i in range(50):
+            league = leagues[i % 5]
+            markets, prices = _priced(rng)
             home = Team.objects.create(name=f"H{i}", short_name=f"H{i:02d}", league=league)
             away = Team.objects.create(name=f"A{i}", short_name=f"A{i:02d}", league=league)
             match = Match.objects.create(
                 league=league, home_team=home, away_team=away, status="scheduled",
-                kickoff=timezone.now() + timedelta(hours=3, minutes=i),
+                kickoff=timezone.now() + timedelta(hours=3, minutes=i), market_odds=prices,
             )
             Prediction.objects.create(
                 match=match, source="bzzoiro", tip_type="free", prediction="Home Win",
-                odds=decimal.Decimal("1.50"), confidence=70, markets=_markets(rng),
+                odds=decimal.Decimal("1.50"), confidence=70, markets=markets,
             )
-        first = mbs.build_multibets(None, tab="ten")
+        first = mbs.build_multibets(None, tab="double")
         used = {leg["match_id"] for mb in first for leg in mb["legs"]}
         self.assertTrue(used)
         Prediction.all_objects.filter(match_id__in=used).update(withheld=True)
-        after = mbs.build_multibets(None, tab="ten")
+        after = mbs.build_multibets(None, tab="double")
         self.assertFalse(used & {leg["match_id"] for mb in after for leg in mb["legs"]})
 
 
@@ -178,7 +186,6 @@ class ConcurrentSaveTests(TestCase):
     the loser must not 500 on the unique (day, tab, number) constraint."""
 
     def test_save_swallows_a_lost_race(self):
-        from unittest import mock
         from django.db import IntegrityError
 
         built = [{"number": 1, "combined_odds": 4.2, "combined_probability": 20.0, "legs": []}]
@@ -187,7 +194,7 @@ class ConcurrentSaveTests(TestCase):
 
 
 class RebuildTodayTests(TestCase):
-    """Admin button: replace today's (possibly frozen, old-rule) multibets."""
+    """Admin button: replace today's old-rule multibets, unless already in play."""
 
     def setUp(self):
         from .test_accumulator_view import AccumulatorViewTests
@@ -195,8 +202,7 @@ class RebuildTodayTests(TestCase):
         self.today = timezone.localdate()
         # a stale snapshot: one multibet with one old short leg
         match = Match.objects.first()
-        Match.objects.filter(pk=match.pk).update(kickoff=timezone.now() - timedelta(hours=1))  # started, so the page keeps it frozen
-        old = Multibet.objects.create(day=self.today, tab="ten", number=1,
+        old = Multibet.objects.create(day=self.today, tab="double", number=1,
                                       combined_odds=decimal.Decimal("4.30"),
                                       combined_probability=decimal.Decimal("20.0"), source="live")
         from .models import MultibetLeg
@@ -205,7 +211,7 @@ class RebuildTodayTests(TestCase):
                                    odds_source="market", position=0)
 
     def _old_leg_present(self):
-        return Multibet.objects.filter(day=self.today, tab="ten", combined_odds__lt=10).exists()
+        return Multibet.objects.filter(day=self.today, tab="double", combined_odds="4.30").exists()
 
     def test_staff_post_replaces_todays_multibets_with_current_rules(self):
         self.assertTrue(self._old_leg_present())
@@ -214,12 +220,18 @@ class RebuildTodayTests(TestCase):
         response = self.client.post(reverse("accumulator"), {"rebuild": "1"})
         self.assertEqual(response.status_code, 302)
         self.assertFalse(self._old_leg_present())
-        rows = Multibet.objects.filter(day=self.today, tab="ten")
+        rows = Multibet.objects.filter(day=self.today, tab="double")
         self.assertTrue(rows.exists())
         for mb in rows:
-            self.assertGreaterEqual(mb.combined_odds, 10)
+            self.assertLessEqual(mb.combined_odds, decimal.Decimal("2.5"))
 
     def test_non_staff_post_changes_nothing(self):
-        response = self.client.post(reverse("accumulator"), {"rebuild": "1"})
-        self.assertEqual(response.status_code, 200)   # just renders the page, no redirect/rebuild
+        with mock.patch.object(mbs, "rebuild_today") as rebuild:
+            response = self.client.post(reverse("accumulator"), {"rebuild": "1"})
+        rebuild.assert_not_called()
+        self.assertEqual(response.status_code, 200)   # just renders the page
+
+    def test_a_slip_already_in_play_cannot_be_swapped(self):
+        Match.objects.filter(multibet_legs__isnull=False).update(kickoff=timezone.now() - timedelta(hours=1))
+        mbs.rebuild_today()
         self.assertTrue(self._old_leg_present())

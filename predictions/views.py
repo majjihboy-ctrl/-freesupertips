@@ -238,18 +238,14 @@ def _is_admin(request):
 
 @never_cache
 def accumulator(request):
-    """Multibets page, free to view; the results side is admin only.
+    """Multibets page, free to view.
 
-    Sub-tabs: Mix (default), 1X2, GG, Goals O/U, Corners, Draw No Bet.
-    Every tab: up to 10 different multibets (never forced -- a tab can have
-    fewer, or none), combined odds 4-5, 1 to 20 selections, no selection priced
-    above 1.4. A match can appear in several multibets with a different pick each
-    time, never twice in the same multibet.
+    Two tabs, at most one slip each a day (multibet_small.py), then the public
+    record: every settled slip, won or lost, with the profit at 1 unit each.
 
     Admins additionally get `?date=YYYY-MM-DD` (previous days) with every leg
-    and multibet graded against the final scores, the day summary and the
-    live tracker. Everyone else only ever sees today's multibets, with no
-    results, grading or history anywhere in the page.
+    graded against the final scores, retired tabs, the day summary and the
+    live tracker. Everyone else sees today's slips without grading.
     """
     is_admin = _is_admin(request)
     tab = request.GET.get("tab", mbs.DEFAULT_TAB)
@@ -303,7 +299,8 @@ def accumulator(request):
         "min_odds": mbs.tab_odds_window(tab)[0],
         "max_odds": mbs.tab_odds_window(tab)[1],
         "min_conf": mbs.tab_min_confidence(tab),
-        "tier": mbs.BIG_TIERS.get(tab) or mbs.TIERS.get(tab),
+        "tier": mbs.SMALL_TIERS.get(tab) or mbs.BIG_TIERS.get(tab) or mbs.TIERS.get(tab),
+        "record": mbs.public_record(),
         "worth_margin_pct": round((mbs.WORTH_PLAYING_MARGIN - 1) * 100),
         "is_vip": _vip_status(request),
         "tabs": tabs,
@@ -1175,6 +1172,8 @@ def api_multibets(request, tab, day=None):
     if tab not in mbs.TAB_MARKET:
         return JsonResponse({"error": "unknown tab"}, status=404)
     admin = _is_admin(request)
+    if tab in mbs.BIG_TIERS and not admin:
+        return JsonResponse({"error": "retired tab"}, status=404)
     the_day = mbs.parse_day(day) if (day and admin) else timezone.localdate()
     presented = mbs.present(mbs.get_multibets(the_day, tab))
 
@@ -1409,6 +1408,23 @@ def pick_report(request):
     left = bzz_api.remaining()
     quota = f"Bzzoiro requests left today: {left if left is not None else 'not reported yet'}"
     response = HttpResponse("\n".join([quota, ""] + list(run_report(days))), content_type="text/plain; charset=utf-8")
+    response["Cache-Control"] = "no-store"
+    response["X-Robots-Tag"] = "noindex"
+    return response
+
+
+def multibet_report(request):
+    """Staff-only plain-text test of the old and new multibet rules on finished
+    matches: /staff/multibet-report/?days=90 (max 90, matches are deleted
+    after that). Anyone who is not staff gets a 404."""
+    if not _is_admin(request):
+        raise Http404()
+    from .multibet_backtest import run_report
+    try:
+        days = max(14, min(int(request.GET.get("days", 90)), 90))
+    except ValueError:
+        days = 90
+    response = HttpResponse("\n".join(run_report(days)), content_type="text/plain; charset=utf-8")
     response["Cache-Control"] = "no-store"
     response["X-Robots-Tag"] = "noindex"
     return response

@@ -75,7 +75,7 @@ class ApiTests(TestCase):
     def test_retired_double_chance_tab_falls_back_to_the_first_tab(self):
         response = self.client.get(reverse("accumulator"), {"tab": "dc"})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["active_tab"], "ten")
+        self.assertEqual(response.context["active_tab"], "double")
 
     def test_tips_json_for_tomorrow(self):
         response = self.client.get("/api/tips/tomorrow.json?n=3")
@@ -100,7 +100,8 @@ class ApiTests(TestCase):
         self.assertTrue(4.0 <= mb["combined_odds"] <= 5.0)
         self.assertNotIn("status", mb)
         self.assertEqual(set(mb["legs"][0]), {"match", "kickoff", "pick", "confidence", "odds", "odds_source"})
-        self.assertEqual(self.client.get("/api/multibets/nope.json").status_code, 404)
+        for tab in ("nope", "ten", "fifty"):
+            self.assertEqual(self.client.get(f"/api/multibets/{tab}.json").status_code, 404)
         self.assertIn("public", response["Cache-Control"])
 
     def test_multibets_json_admin_gets_grading_and_dates(self):

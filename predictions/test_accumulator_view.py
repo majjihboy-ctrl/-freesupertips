@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import League, Match, Prediction, Team
+from .test_utils import freeze_clock
 
 
 def _markets(rng):
@@ -23,32 +24,44 @@ def _markets(rng):
     }
 
 
+def _priced(rng):
+    """(markets, bookmaker prices that agree with them)"""
+    markets = _markets(rng)
+    goals = markets["over_under"]
+    odds = {f"over_{n}_goals": round(100 / goals[f"prob_over_{n}"], 2) for n in (15, 25, 35)}
+    odds["btts_yes"] = round(100 / markets["btts"]["prob_yes"], 2)
+    return markets, {"odds": odds}
+
+
 class AccumulatorViewTests(TestCase):
     def setUp(self):
+        freeze_clock(self)
         rng = random.Random(7)
-        league = League.objects.create(name="Test League", country="Nowhere")
+        leagues = [League.objects.create(name=f"Test League {n}", country="Nowhere") for n in range(5)]
         today = timezone.localtime().date()
         day_start = timezone.make_aware(datetime.combine(today, datetime.min.time()))
         for i in range(50):
+            league = leagues[i % 5]
+            markets, prices = _priced(rng)
             home = Team.objects.create(name=f"Home {i}", short_name=f"H{i:02d}", league=league)
             away = Team.objects.create(name=f"Away {i}", short_name=f"A{i:02d}", league=league)
             match = Match.objects.create(
                 league=league, home_team=home, away_team=away, status="scheduled",
-                kickoff=day_start + timedelta(hours=1, minutes=i % 23),
+                kickoff=day_start + timedelta(hours=15, minutes=i % 23), market_odds=prices,
             )
             Prediction.objects.create(
                 match=match, source="bzzoiro", tip_type="free", prediction="Home Win",
-                odds=decimal.Decimal("1.50"), confidence=70, markets=_markets(rng),
+                odds=decimal.Decimal("1.50"), confidence=70, markets=markets,
             )
 
-    def test_default_tab_pays_ten_or_more(self):
+    def test_default_tab_is_one_short_slip(self):
         response = self.client.get(reverse("accumulator"))
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["active_tab"], "ten")
+        self.assertEqual(response.context["active_tab"], "double")
         multibets = response.context["multibets"]
-        self.assertTrue(1 <= len(multibets) <= 3)
+        self.assertEqual(len(multibets), 1)
         for mb in multibets:
-            self.assertGreaterEqual(mb["price"]["headline"], 10)
+            self.assertEqual(mb["price"]["basis"], "market")
             product = 1.0
             for leg in mb["legs"]:
                 product *= leg["probability"] / 100.0
@@ -58,10 +71,10 @@ class AccumulatorViewTests(TestCase):
         self.assertContains(response, "Bet on Mozzart")
 
     def test_retired_and_unknown_tabs_fall_back_to_the_first_tab(self):
-        for tab in ("mega", "gg", "banker", "nonsense"):
+        for tab in ("mega", "gg", "banker", "ten", "fifty", "nonsense"):
             response = self.client.get(reverse("accumulator"), {"tab": tab})
             self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.context["active_tab"], "ten", tab)
+            self.assertEqual(response.context["active_tab"], "double", tab)
 
     def test_page_renders_when_there_are_no_fixtures(self):
         Prediction.objects.all().delete()
@@ -74,7 +87,7 @@ class AccumulatorViewTests(TestCase):
         html = response.content.decode()
         n = len(response.context["multibets"])
         self.assertEqual(html.count('class="slip-head"'), n)
-        self.assertEqual(html.count("Lowest odds"), n)
+        self.assertNotIn("tax line", html)
         for gone in ("Weakest leg:", "Play it only if", "mb-overview", "result-badge"):
             self.assertNotIn(gone, html)
 
@@ -82,12 +95,12 @@ class AccumulatorViewTests(TestCase):
         return self.client.get(reverse("accumulator"), {"tab": tab}).context["multibets"]
 
     def test_every_tab_stays_in_its_odds_window_and_uses_a_match_once(self):
-        for tab, (lo, hi) in {"ten": (10, 20), "twenty": (20, 50), "fifty": (50, 150)}.items():
+        for tab, (lo, hi) in {"double": (1.8, 2.5), "treble": (2.5, 4.0)}.items():
             slips = self._slips(tab)
             self.assertTrue(slips, tab)
             used = set()
             for mb in slips:
-                self.assertTrue(lo <= mb["price"]["headline"] <= hi * 1.02, f"{tab}: {mb['price']['headline']}")
+                self.assertTrue(lo <= mb["price"]["headline"] <= hi, f"{tab}: {mb['price']['headline']}")
                 ids = [leg["match_id"] for leg in mb["legs"]]
                 self.assertEqual(len(set(ids)), len(ids))
                 self.assertFalse(used & set(ids), f"{tab}: a match is reused across slips")

@@ -2,7 +2,7 @@
 {% load static predictions_extras %}
 
 {% block title %}Daily Multibets — MatchPro{% endblock %}
-{% block meta_desc %}Football multibets at combined odds of 10 and more.{% endblock %}
+{% block meta_desc %}Short football multibets of two or three matches, with every past result shown.{% endblock %}
 
 {% block top_banner %}{% endblock %}
 
@@ -67,8 +67,7 @@
         </div>
         {% endfor %}
     </div>
-    <dl class="mn-nums slip-nums"><div><dt>Our chance</dt><dd class="tabular-nums">{{ mb.combined_probability|floatformat:0 }}%</dd></div><div><dt>Lowest odds</dt><dd class="tabular-nums">{{ mb.after_tax.lowest|odds2 }}</dd></div><div><dt>Matches</dt><dd class="tabular-nums">{{ mb.legs|length }}</dd></div></dl>
-    <p class="slip-flag">{% if mb.risk.expected %}<span class="slip-hint">Wins {{ mb.risk.expected }}</span>{% endif %}<span class="mn-flag{% if not mb.after_tax.beats_tax %} is-weak{% endif %}">{% if mb.after_tax.beats_tax %}Beats tax{% else %}Below tax line{% endif %}</span></p>
+    <dl class="mn-nums slip-nums"><div><dt>Our chance</dt><dd class="tabular-nums">{{ mb.combined_probability|floatformat:0 }}%</dd></div><div><dt>Matches</dt><dd class="tabular-nums">{{ mb.legs|length }}</dd></div>{% if mb.risk.expected %}<div><dt>Wins</dt><dd class="slip-often">{{ mb.risk.expected }}</dd></div>{% endif %}</dl>
     {% if is_past and is_admin %}
     {% if mb.source == "reconstructed" %}<p class="betslip-legal">Rebuilt after the games from the day’s pre-match model data with the same rules; not necessarily the exact multibets shown that day.</p>{% endif %}
     {% else %}
@@ -80,10 +79,18 @@
 {% endfor %}
 {% else %}
 <div class="empty-cell" style="padding:3rem 1.5rem;">
-    <div class="empty-title">No {% if active_tab != 'mix' %}{{ active_tab_label }} {% endif %}multibets {% if is_today %}today{% else %}for {{ day|date:"D j M" }}{% endif %}</div>
-    <div class="empty-sub">{% if is_today %}Try another tab or check back tomorrow.{% else %}No multibets were saved for this day and there isn’t enough match data left to rebuild them.{% endif %}</div>
+    <div class="empty-title">No multibets {% if is_today %}today{% else %}for {{ day|date:"D j M" }}{% endif %}</div>
+    <div class="empty-sub">{% if is_today %}No matches passed our checks for this slip, so we skip it instead of forcing one.{% else %}No multibets were saved for this day and there isn’t enough match data left to rebuild them.{% endif %}</div>
 </div>
 {% endif %}
+<section class="mb-record">
+    <h2>Results, last {{ record.days }} days</h2>
+    {% if record.rows %}
+    <dl class="mn-nums"><div><dt>Won</dt><dd class="tabular-nums">{{ record.won }}</dd></div><div><dt>Lost</dt><dd class="tabular-nums">{{ record.lost }}</dd></div><div><dt>Profit, 1 unit each</dt><dd class="tabular-nums {% if record.profit < 0 %}is-down{% else %}is-up{% endif %}">{% if record.profit > 0 %}+{% endif %}{{ record.profit|floatformat:2 }}</dd></div></dl>
+    <ul>{% for r in record.rows %}<li><span>{{ r.day|date:"D j M" }} · {{ r.label }}</span><span class="tabular-nums">{{ r.odds|odds2 }}</span><b class="{% if r.status == 'lost' %}is-down{% elif r.status == 'won' %}is-up{% endif %}">{% if r.status == "won" %}Won{% elif r.status == "lost" %}Lost{% else %}Stake back{% endif %}</b></li>{% endfor %}</ul>
+    {% else %}<p>No finished slips yet. Every one will be listed here, won or lost.</p>{% endif %}
+    <p>Before tax. Past results do not promise future ones.</p>
+</section>
 {% endblock %}
 
 {% block extra_js %}

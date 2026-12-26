@@ -1,4 +1,5 @@
-"""Multibet results (grading, history, win rates, live) are admin-only."""
+"""Leg-by-leg grading, history by day and live tracking are admin-only. The
+public page only lists settled slips (see test_multibet_small.py)."""
 import decimal
 import random
 from datetime import datetime, timedelta
@@ -9,18 +10,22 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import League, Match, Multibet, Prediction, Team
-from .test_accumulator_view import _markets
+from .test_accumulator_view import _priced
+from .test_utils import freeze_clock
 
 
 class AdminOnlyResultsTests(TestCase):
     def setUp(self):
+        freeze_clock(self)
         rng = random.Random(21)
-        league = League.objects.create(name="L", country="C")
+        leagues = [League.objects.create(name=f"L{n}", country="C") for n in range(5)]
         today = timezone.localdate()
         self.yesterday = today - timedelta(days=1)
         for day, status in ((self.yesterday, "finished"), (today, "scheduled")):
             start = timezone.make_aware(datetime.combine(day, datetime.min.time()))
             for i in range(50):
+                league = leagues[i % 5]
+                markets, prices = _priced(rng)
                 home = Team.objects.create(name=f"{status}H{i}", short_name=f"{status[:1]}H{i}", league=league)
                 away = Team.objects.create(name=f"{status}A{i}", short_name=f"{status[:1]}A{i}", league=league)
                 match = Match.objects.create(
@@ -29,11 +34,11 @@ class AdminOnlyResultsTests(TestCase):
                     away_score=rng.randint(0, 3) if status == "finished" else None,
                     home_corners=rng.randint(3, 9) if status == "finished" else None,
                     away_corners=rng.randint(2, 8) if status == "finished" else None,
-                    kickoff=start + timedelta(hours=23 if status == "scheduled" else 10, minutes=i % 50),
+                    kickoff=start + timedelta(hours=23 if status == "scheduled" else 10, minutes=i % 50), market_odds=prices,
                 )
                 Prediction.objects.create(
                     match=match, source="bzzoiro", tip_type="free", prediction="Home Win",
-                    odds=decimal.Decimal("1.50"), confidence=70, markets=_markets(rng),
+                    odds=decimal.Decimal("1.50"), confidence=70, markets=markets,
                 )
         self.staff = get_user_model().objects.create_user("boss", password="pw", is_staff=True)
         self.user = get_user_model().objects.create_user("fan", password="pw")
