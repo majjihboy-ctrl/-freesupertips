@@ -45,6 +45,17 @@ class ListPageTests(MoneyBase):
         for tab in self.client.get("/").context["market_tabs"]:
             self.assertEqual(self.client.get(tab["url"]).status_code, 200, tab)
 
+    def test_draw_and_correct_score_are_gone_and_old_links_still_work(self):
+        self.add()
+        labels = [tab["label"] for tab in self.client.get("/").context["market_tabs"]]
+        self.assertIn("Draw no bet", labels)
+        self.assertFalse({"Draw", "Correct score"} & set(labels))
+        for slug in ("draw", "correct-score"):
+            self.assertRedirects(self.client.get(f"/football-tips/{slug}/"), "/", status_code=301)
+            self.assertRedirects(self.client.get(f"/football-tips/tomorrow/{slug}/"), "/football-tips/tomorrow/",
+                                 status_code=301)
+            self.assertNotContains(self.client.get("/sitemap.xml"), f"/{slug}/")
+
     def test_bet_buttons_show_that_bet(self):
         m = self.add()
         self.assertEqual(self.row("/football-tips/1x2/", m)["tip"]["label"], "Home Win")

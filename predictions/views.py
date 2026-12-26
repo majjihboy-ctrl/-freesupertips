@@ -354,11 +354,10 @@ MARKET_TABS = [
     ("money", "Best picks"),
     *((key, spec[0]) for key, spec in match_list.MARKETS.items()),
     ("corners", "Corners"),
-    ("score", "Correct score"),
 ]
 # Families read straight from the supplier's market data; every other button
 # works on the calibrated chances (see match_list.py).
-_RAW_MARKETS = ("corners", "score")
+_RAW_MARKETS = ("corners",)
 
 
 def _market_pick_for(prediction, market_type):
@@ -366,10 +365,6 @@ def _market_pick_for(prediction, market_type):
     Prediction's stored `markets` JSON, instead of whichever market was
     globally best for that match. Returns (label, probability, odds) or
     None if that match has no data for this market."""
-    if market_type == "score":
-        line = (prediction.markets or {}).get("score", {}).get("most_likely")
-        return (f"Correct Score: {line}", None, None) if line else None
-
     candidates = extract_market_candidates(
         prediction.markets, prediction.match.home_team, prediction.match.away_team
     )
@@ -483,7 +478,7 @@ def _risk_rows(f, state):
 
 _MARKET_TYPE_BY_PARAM = {
     "match_result": "match_result", "btts": "btts", "over_under": "over_under",
-    "corners": "corners", "draw_no_bet": "draw_no_bet", "score": "score",
+    "corners": "corners", "draw_no_bet": "draw_no_bet",
 }
 
 
@@ -498,14 +493,13 @@ MARKET_SLUGS = {
     "under-2-5-goals": "under_25",
     "under-3-5-goals": "under_35",
     "both-teams-to-score": "btts",
-    "draw": "draw",
     "draw-no-bet": "draw_no_bet",
     "double-chance": "double_chance",
     "corners": "corners",
-    "correct-score": "score",
 }
 MARKET_SLUG_BY_KEY = {v: k for k, v in MARKET_SLUGS.items()}
-OLD_MARKET_SLUGS = {"over-under-goals": "over_25"}     # retired page -> nearest list
+# Retired page -> nearest list. Draws and exact scores nearly always lose.
+OLD_MARKET_SLUGS = {"over-under-goals": "over_25", "draw": "all", "correct-score": "all"}
 MARKET_TITLES = {
     "all": "Football",
     "money": "Best",
@@ -515,11 +509,9 @@ MARKET_TITLES = {
     "under_25": "Under 2.5 goals",
     "under_35": "Under 3.5 goals",
     "btts": "Both teams to score",
-    "draw": "Draw",
     "draw_no_bet": "Draw no bet",
     "double_chance": "Double chance",
     "corners": "Corners",
-    "score": "Correct score",
 }
 
 

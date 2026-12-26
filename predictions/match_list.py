@@ -16,7 +16,6 @@ MARKETS = {
     "under_25": ("Under 2.5", ("ou:under_2.5",), 60),
     "under_35": ("Under 3.5", ("ou:under_3.5",), 72),
     "btts": ("Both teams score", ("btts:yes",), 55),
-    "draw": ("Draw", ("1x2:draw",), 30),
     "draw_no_bet": ("Draw no bet", ("dnb:home", "dnb:away"), 62),
     "double_chance": ("Double chance", ("dc:home_draw", "dc:away_draw", "dc:home_away"), 72),
 }
