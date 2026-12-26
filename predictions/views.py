@@ -10,6 +10,7 @@ from django.contrib.auth.models import User
 from django.contrib.auth.tokens import default_token_generator
 from django.contrib import messages
 from django.core.mail import send_mail
+from django.db import transaction
 from django.db.models import Prefetch, Count, Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.urls import reverse
@@ -945,29 +946,29 @@ def redeem_vip_code(request):
         messages.error(request, "Enter a code first.")
         return redirect("upgrade")
 
-    try:
-        vip_code = VIPCode.objects.get(code=raw_code)
-    except VIPCode.DoesNotExist:
+    vip_code = VIPCode.objects.filter(code=raw_code).first()
+    if vip_code is None:
         messages.error(request, "That code isn't valid. Double-check it and try again.")
         return redirect("upgrade")
 
-    if vip_code.is_used:
+    now = timezone.now()
+    with transaction.atomic():
+        # Claiming the code is one UPDATE, so of two requests arriving together
+        # only one can win it.
+        claimed = VIPCode.objects.filter(pk=vip_code.pk, is_used=False).update(
+            is_used=True, used_by=request.user, used_at=now)
+        if claimed:
+            # Locked, so two different codes redeemed together both add their days.
+            profile = Profile.objects.select_for_update().get(user=request.user)
+            # Extend from the current expiry if VIP is still active, otherwise
+            # start the clock from now.
+            base = profile.vip_expires_at if profile.is_vip_active and profile.vip_expires_at else now
+            profile.is_vip = True
+            profile.vip_expires_at = base + timedelta(days=vip_code.duration_days)
+            profile.save(update_fields=["is_vip", "vip_expires_at"])
+    if not claimed:
         messages.error(request, "That code has already been used.")
         return redirect("upgrade")
-
-    profile = request.user.profile
-    now = timezone.now()
-    # Extend from the current expiry if VIP is still active, otherwise
-    # start the clock from now.
-    base = profile.vip_expires_at if profile.is_vip_active and profile.vip_expires_at else now
-    profile.is_vip = True
-    profile.vip_expires_at = base + timedelta(days=vip_code.duration_days)
-    profile.save()
-
-    vip_code.is_used = True
-    vip_code.used_by = request.user
-    vip_code.used_at = now
-    vip_code.save()
 
     messages.success(
         request,
@@ -1021,14 +1022,21 @@ def check_email(request):
     return render(request, "predictions/check_email.html")
 
 
+def _awaiting_verification():
+    """New sign-ups that have not confirmed their email yet. Confirming logs
+    the user in, so an inactive account that has logged in before was blocked
+    by an admin and must not be able to reactivate itself."""
+    return User.objects.filter(is_active=False, last_login__isnull=True)
+
+
 def verify_email(request, uidb64, token):
     try:
         uid = force_str(urlsafe_base64_decode(uidb64))
-        user = User.objects.get(pk=uid)
+        user = _awaiting_verification().get(pk=uid)
     except (TypeError, ValueError, OverflowError, User.DoesNotExist):
         user = None
 
-    if user is not None and not user.is_active and default_token_generator.check_token(user, token):
+    if user is not None and default_token_generator.check_token(user, token):
         user.is_active = True
         user.save()
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
@@ -1047,12 +1055,10 @@ def verify_email(request, uidb64, token):
 def resend_verification(request):
     if request.method == "POST":
         email = request.POST.get("email", "").strip()
-        try:
-            user = User.objects.get(email__iexact=email, is_active=False)
+        # The reply is the same either way: don't reveal whether the address
+        # is registered.
+        for user in _awaiting_verification().filter(email__iexact=email) if email else ():
             _send_verification_email(request, user)
-        except User.DoesNotExist:
-            # Don't reveal whether the address is registered.
-            pass
         messages.success(
             request,
             "If that email is awaiting confirmation, a new link has been sent.",
