@@ -96,3 +96,13 @@ class AdminOnlyResultsTests(TestCase):
         self._assert_no_results(self.client.get(reverse("accumulator")))
         data = self.client.get("/api/multibets/mix.json").json()
         self.assertNotIn("summary", data)
+
+
+class ReportLinkTests(TestCase):
+    def test_only_admins_see_the_link_and_it_opens(self):
+        url = reverse("multibet_report")
+        for staff in (False, True):
+            user = get_user_model().objects.create_user(f"user{staff}", password="pw", is_staff=staff)
+            self.client.force_login(user)
+            self.assertEqual(f'href="{url}"' in self.client.get(reverse("profile")).content.decode(), staff)
+            self.assertEqual(self.client.get(url).status_code, 200 if staff else 404)

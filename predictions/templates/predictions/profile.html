@@ -40,6 +40,7 @@
         <a href="{% url 'home' %}" class="profile-action">Tips</a>
         {% if user.is_staff %}
         <a href="/admin/" class="profile-action">Admin</a>
+        <a href="{% url 'multibet_report' %}" class="profile-action">Tips report</a>
         {% endif %}
         <form method="post" action="{% url 'logout' %}">
             {% csrf_token %}
