@@ -3,7 +3,8 @@
 Kenyan tax on a football bet (Finance Acts 2025 and 2026): 5% of the deposit,
 then 5% of what the bookmaker pays out. Depositing 1,000 to stake it once and
 withdraw returns 1,000 x 0.95 x odds x 0.95, so a bet only breaks even over
-time when chance x odds is at least 1 / 0.9025 = 1.108.
+time when chance x odds is at least 1 / 0.9025 = 1.108. In draw no bet a draw
+only returns the stake, so that part of the return counts as 1.00.
 
 A pick must have real bookmaker odds from MIN_ODDS to MAX_ODDS, and a chance
 that is not wildly above the market's own (a big gap usually means the model is
@@ -32,13 +33,36 @@ PER_DAY = 3
 MIN_SHOWN_ODDS = 1.20        # below this one loss eats a dozen wins: never listed
 
 
-def beats_tax(chance, odds, real=True):
-    return bool(real and chance and odds) and chance / 100.0 * float(odds) >= MIN_RETURN
+def draw_chance(market_type, markets):
+    """The chance (0-100) that the stake is only handed back: the draw for a
+    draw-no-bet pick, nothing for other bets. None when it is not known."""
+    if market_type != "draw_no_bet":
+        return 0.0
+    try:
+        return float(markets["match_result"]["prob_draw"])
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
-def lowest_odds(chance):
+def expected_return(chance, odds, draw=0.0):
+    """Average paid back per 1 staked, before tax. A draw-no-bet chance is the
+    chance of winning when the match is NOT drawn; a draw returns the stake."""
+    draw /= 100.0
+    return (1 - draw) * chance / 100.0 * float(odds) + draw
+
+
+def beats_tax(chance, odds, real=True, draw=0.0):
+    if not (real and chance and odds) or draw is None:
+        return False
+    return expected_return(chance, odds, draw) >= MIN_RETURN
+
+
+def lowest_odds(chance, draw=0.0):
     """The smallest price at which this chance still breaks even after tax."""
-    return math.ceil(MIN_RETURN / (chance / 100.0) * 100 - 1e-9) / 100 if chance else None
+    if not chance or draw is None or draw >= 100:
+        return None
+    draw /= 100.0
+    return math.ceil((MIN_RETURN - draw) / ((1 - draw) * chance / 100.0) * 100 - 1e-9) / 100
 
 
 def _bounds(day):
@@ -70,9 +94,11 @@ def _options(p, stats):
             continue
         if price and chance - 100.0 / price > MAX_GAP:
             continue
-        value = chance / 100.0 * odds
+        draw = draw_chance(market_type, p.markets)
+        value = expected_return(chance, odds, draw or 0.0)
         yield {"match": m, "label": label, "market_type": market_type, "chance": chance, "odds": odds,
-               "real": bool(price), "value": value, "beats_tax": beats_tax(chance, odds, price)}
+               "real": bool(price), "value": value, "draw": draw,
+               "beats_tax": beats_tax(chance, odds, price, draw)}
 
 
 def best_option(p, stats):
@@ -133,12 +159,16 @@ def _saved_row(s):
     # Until kick-off the page shows today's price, so a pick whose price has
     # dropped is marked at once; after it, the price the pick was saved at.
     odds, real, good = float(s.odds), s.real, s.beats_tax
+    markets = None
+    if s.market_type == "draw_no_bet":
+        markets = Prediction.all_objects.filter(match=m).values_list("markets", flat=True).first()
+    draw = draw_chance(s.market_type, markets)
     if m.status == "scheduled" and m.kickoff > timezone.now():
         price = price_for_pick(m.market_odds, s.market_type, s.label, m.home_team.name, m.away_team.name)
         if price:
-            odds, real, good = round(price, 2), True, beats_tax(s.chance, price)
+            odds, real, good = round(price, 2), True, beats_tax(s.chance, price, draw=draw)
     return {"match": m, "label": s.label, "market_type": s.market_type, "chance": s.chance, "odds": odds,
-            "real": real, "beats_tax": good, "saved_good": s.beats_tax, "hit": hit, "order": s.pk}
+            "draw": draw, "real": real, "beats_tax": good, "saved_good": s.beats_tax, "hit": hit, "order": s.pk}
 
 
 def _saved(**where):
@@ -152,7 +182,7 @@ def row_for(saved):
 
 
 def _priced(r):
-    r["lowest"] = lowest_odds(r["chance"])
+    r["lowest"] = lowest_odds(r["chance"], r["draw"])
     return r
 
 

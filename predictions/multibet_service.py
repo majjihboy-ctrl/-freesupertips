@@ -10,6 +10,7 @@
 import re
 from datetime import datetime, timedelta
 
+from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -24,6 +25,7 @@ from . import pick_engine
 
 ACCA_MIN_CONFIDENCE = 55
 HISTORY_DAYS = 14  # how far back the page lets people browse / reconstruct
+RECORD_CACHE_KEY = "multibet_record_v1"
 RECORD_DAYS = 60   # the public results list; matches are deleted after 90 days
 
 # Page tabs: short slips only (see multibet_small.py). The third value is None
@@ -368,25 +370,6 @@ def _load(day, tab):
     )
 
 
-def rebuild_today():
-    """Admin tool: replace today's saved multibets, for every tab, with fresh
-    ones built under the CURRENT rules. Only matches that have not kicked off
-    are used (a slip is never rebuilt around games already played). A slip
-    whose first game has started stays: it counts in the public record, and
-    swapping it could hide a loss. Returns {tab: count}."""
-    today = timezone.localdate()
-    counts = {}
-    for slug, _label, market in TABS:
-        rows = _load(today, slug)
-        if _started(rows):
-            counts[slug] = len(rows)
-            continue
-        built = build_multibets(market, day=today, upcoming_only=True, tab=slug)
-        _save(today, slug, built, "live")
-        counts[slug] = len(_load(today, slug))
-    return counts
-
-
 def _started(rows):
     now = timezone.now()
     return any(leg.match.kickoff <= now or leg.match.status != "scheduled"
@@ -435,11 +418,12 @@ def risk_profile(probability, n_legs):
     slip is expected to land ("about 1 in 4")."""
     p = float(probability or 0)
     one_in = max(2, round(100.0 / p)) if p > 0 else None
-    # "1 in 2" would misread an 87% slip, so likely slips are phrased as N in 10.
+    # "1 in 2" would misread an 87% slip and flatter a 40% one, so all but the
+    # long shots are phrased as N in 10.
     if p <= 0:
         expected = None
-    elif p >= 67:
-        expected = f"about {min(9, max(7, round(p / 10)))} in 10"
+    elif p >= 30:
+        expected = f"about {min(9, round(p / 10))} in 10"
     else:
         expected = f"about 1 in {one_in}"
     if p >= 50:
@@ -583,10 +567,14 @@ def record_for_days(days=HISTORY_DAYS):
     return result
 
 
-def public_record(days=RECORD_DAYS):
-    """Every settled slip of the current tabs over the last `days` days, newest
+def public_record():
+    """Every settled slip of the current tabs over the last RECORD_DAYS days, newest
     first, with the profit at 1 unit each. Only slips saved before kick-off
     count; ones rebuilt afterwards for the admin history never do."""
+    days = RECORD_DAYS
+    cached = cache.get(RECORD_CACHE_KEY)
+    if cached is not None:
+        return cached
     slugs = [slug for slug, _l, _m in TABS]
     saved = (Multibet.objects
              .filter(source="live", tab__in=slugs, day__gte=timezone.localdate() - timedelta(days=days))
@@ -598,12 +586,14 @@ def public_record(days=RECORD_DAYS):
         profit = slip_profit(legs)
         if profit is None:
             continue
-        rows.append({"day": mb.day, "label": TAB_LABEL[mb.tab], "odds": mb.combined_odds,
+        rows.append({"day": mb.day, "label": f"{TAB_LABEL[mb.tab]} #{mb.number}", "odds": mb.combined_odds,
                      "status": settle_multibet([state for state, _odds in legs]), "profit": profit})
-    return {"rows": rows, "days": days,
-            "won": sum(1 for r in rows if r["status"] == "won"),
-            "lost": sum(1 for r in rows if r["status"] == "lost"),
-            "profit": round(sum(r["profit"] for r in rows), 2)}
+    record = {"rows": rows, "days": days,
+              "won": sum(1 for r in rows if r["status"] == "won"),
+              "lost": sum(1 for r in rows if r["status"] == "lost"),
+              "profit": round(sum(r["profit"] for r in rows), 2)}
+    cache.set(RECORD_CACHE_KEY, record, 120)
+    return record
 
 
 def parse_day(value):

@@ -241,7 +241,7 @@ def _is_admin(request):
 def accumulator(request):
     """Multibets page, free to view.
 
-    Two tabs, at most one slip each a day (multibet_small.py), then the public
+    Two tabs, up to six slips each a day (multibet_small.py), then the public
     record: every settled slip, won or lost, with the profit at 1 unit each.
 
     Admins additionally get `?date=YYYY-MM-DD` (previous days) with every leg
@@ -256,14 +256,6 @@ def accumulator(request):
     today = timezone.localdate()
     day = mbs.parse_day(request.GET.get("date")) if is_admin else today
     base = reverse("accumulator")
-
-    if request.method == "POST" and is_admin and request.POST.get("rebuild") == "1":
-        # Admin button: swap today's frozen multibets for ones built under the
-        # current rules (upcoming matches only).
-        counts = mbs.rebuild_today()
-        messages.success(request, "Rebuilt today's multibets: " + ", ".join(
-            f"{mbs.TAB_LABEL[t]} {n}" for t, n in counts.items()))
-        return redirect(base + ("?tab=" + tab if tab != mbs.DEFAULT_TAB else ""))
 
     def link(tab_slug, day_value):
         params = []
@@ -470,7 +462,8 @@ def _risk_rows(f, state):
                       "odds": option["odds"], "real": option["real"]}]
     rows = worth or [max(rows, key=lambda r: float(r["odds"] or 0))]
     for row in rows:
-        row["beats_tax"] = money.beats_tax(row["conf"], row["odds"], row["real"])
+        row["beats_tax"] = money.beats_tax(row["conf"], row["odds"], row["real"],
+                                           money.draw_chance(row["market_type"], tip.markets))
     names = dict(bigger_odds.LEVELS)
     order = list(names)
     for row in rows:

@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -24,14 +25,24 @@ class BuilderTests(SimpleTestCase):
     def test_sizes_and_windows(self):
         options = [leg(i) for i in range(6)]
         two, three = assemble(options, "double"), assemble(options, "treble")
-        self.assertEqual((len(two), len(two[0]["legs"]), two[0]["combined_odds"]), (1, 2, 2.02))
-        self.assertEqual((len(three), len(three[0]["legs"]), three[0]["combined_odds"]), (1, 3, 2.86))
+        self.assertEqual((len(two), len(two[0]["legs"]), two[0]["combined_odds"]), (3, 2, 2.02))
+        self.assertEqual((len(three), len(three[0]["legs"]), three[0]["combined_odds"]), (2, 3, 2.86))
         self.assertEqual(two[0]["combined_probability"], 49.0)
 
     def test_the_likeliest_slip_wins_not_the_best_value(self):
         # legs 3 and 4 have the higher chance x odds, 1 and 2 the higher chance
         options = [leg(1, 73, 1.36), leg(2, 73, 1.36), leg(3, 68, 1.55), leg(4, 68, 1.55)]
         self.assertEqual([o["match_id"] for o in assemble(options, "double")[0]["legs"]], [1, 2])
+
+    def test_up_to_six_slips_likeliest_first_and_no_match_twice(self):
+        options = [leg(i, 66 + i % 7, round(100 / (66 + i % 7), 2)) for i in range(40)]
+        for tab in ("double", "treble"):
+            slips = assemble(options, tab)
+            self.assertEqual([s["number"] for s in slips], [1, 2, 3, 4, 5, 6])
+            chances = [s["combined_probability"] for s in slips]
+            self.assertEqual(chances, sorted(chances, reverse=True))
+            ids = [l["match_id"] for s in slips for l in s["legs"]]
+            self.assertEqual(len(ids), len(set(ids)))
 
     def test_unfit_legs_are_never_used(self):
         for bad in (leg(2, odds_source="model"), leg(2, 64, 1.55), leg(2, 80, 1.42), leg(2, 66, 1.35),
@@ -53,6 +64,7 @@ class BuilderTests(SimpleTestCase):
 
 class RecordTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.league = League.objects.create(name="L", country="C")
         self.home, self.away = (Team.objects.create(name=n, short_name=n, league=self.league) for n in ("Ajax", "PSV"))
 
@@ -79,6 +91,13 @@ class RecordTests(TestCase):
         html = self.client.get(reverse("accumulator")).content.decode()
         self.assertEqual((html.count(">Won</b>"), html.count(">Lost</b>")), (1, 2))
         self.assertIn("-0.90", html)
+
+    def test_long_records_are_folded_but_complete(self):
+        for days_ago in range(1, 15):
+            self.slip(days_ago, 0)
+        html = self.client.get(reverse("accumulator")).content.decode()
+        self.assertIn("Show all 14 results", html)
+        self.assertEqual(html.count(">Lost</b>"), 14)
 
     def test_empty_record_says_so(self):
         self.assertContains(self.client.get(reverse("accumulator")), "No finished slips yet")

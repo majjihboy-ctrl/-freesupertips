@@ -14,7 +14,7 @@ class RiskProfileTests(SimpleTestCase):
         self.assertEqual(mbs.risk_profile(87, 2)["expected"], "about 9 in 10")   # not "1 in 2"
         self.assertEqual(mbs.risk_profile(70, 2)["expected"], "about 7 in 10")
         self.assertEqual(mbs.risk_profile(99, 2)["expected"], "about 9 in 10")   # never "10 in 10"
-        self.assertEqual(mbs.risk_profile(40, 4)["expected"], "about 1 in 2")
+        self.assertEqual(mbs.risk_profile(40, 4)["expected"], "about 4 in 10")   # not "1 in 2"
 
     def test_many_legs_flag(self):
         self.assertTrue(mbs.risk_profile(20, 9)["many_legs"])

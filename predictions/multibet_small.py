@@ -1,4 +1,4 @@
-"""Small multibets: two or three likely legs, at most one slip per tab a day.
+"""Small multibets: two or three likely legs, up to six slips per tab a day.
 
 Every extra leg gives the bookmaker another cut and multiplies any mistake in
 the model, so slips are short and built only from legs the model and the
@@ -12,8 +12,10 @@ bookmakers agree on:
 
 Among the slips inside the odds window the MOST LIKELY one is chosen, not the
 one with the best chance x odds: that rule mostly found the matches where the
-model was too confident. One leg per match, one per league. When nothing fits
-there is no slip; the rules are never relaxed to fill a day.
+model was too confident. One leg per match, one per league. The next slip is
+built the same way from the matches still unused, so slip 1 is the likeliest and
+one bad result sinks one slip per tab. When nothing fits there are fewer slips,
+or none; the rules are never relaxed to reach COUNT.
 
 Pure Python; `options` are the dicts multibet_service builds.
 """
@@ -24,6 +26,7 @@ TIERS = {
     "double": {"label": "2 matches", "legs": 2, "window": (1.80, 2.50), "min_prob": 65.0},
     "treble": {"label": "3 matches", "legs": 3, "window": (2.50, 4.00), "min_prob": 65.0},
 }
+COUNT = 6           # slips per tab: an upper bound, never a target
 LEG_ODDS = (1.25, 1.60)
 MAX_GAP = 4.0
 EXCLUDED_MARKETS = {"double_chance", "draw_no_bet"}
@@ -53,7 +56,19 @@ def _pool(options, min_prob):
 
 
 def assemble(options, tab):
-    """[] or a list with the day's one slip."""
+    """Up to COUNT slips, likeliest first, no match used twice."""
+    slips = []
+    while len(slips) < COUNT:
+        slip = _best_slip(options, tab)
+        if slip is None:
+            break
+        slips.append(dict(slip, number=len(slips) + 1))
+        used = {leg["match_id"] for leg in slip["legs"]}
+        options = [o for o in options if o["match_id"] not in used]
+    return slips
+
+
+def _best_slip(options, tab):
     spec = TIERS[tab]
     lo, hi = spec["window"]
     best = None
@@ -68,7 +83,7 @@ def assemble(options, tab):
         if best is None or key > best[0]:
             best = (key, combo, odds, chance)
     if best is None:
-        return []
+        return None
     _key, combo, odds, chance = best
     legs = sorted(combo, key=lambda o: (o.get("kickoff") is None, o.get("kickoff") or 0, o["match_id"]))
-    return [{"number": 1, "legs": legs, "combined_odds": odds, "combined_probability": round(chance * 100, 1)}]
+    return {"legs": legs, "combined_odds": odds, "combined_probability": round(chance * 100, 1)}

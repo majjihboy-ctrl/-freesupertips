@@ -3,6 +3,7 @@ import decimal
 import random
 from datetime import datetime, timedelta
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -54,12 +55,12 @@ class AccumulatorViewTests(TestCase):
                 odds=decimal.Decimal("1.50"), confidence=70, markets=markets,
             )
 
-    def test_default_tab_is_one_short_slip(self):
+    def test_default_tab_has_short_slips(self):
         response = self.client.get(reverse("accumulator"))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["active_tab"], "double")
         multibets = response.context["multibets"]
-        self.assertEqual(len(multibets), 1)
+        self.assertTrue(1 <= len(multibets) <= 6)
         for mb in multibets:
             self.assertEqual(mb["price"]["basis"], "market")
             product = 1.0
@@ -106,3 +107,9 @@ class AccumulatorViewTests(TestCase):
                 self.assertFalse(used & set(ids), f"{tab}: a match is reused across slips")
                 used |= set(ids)
                 self.assertTrue(all(leg["market_type"] != "double_chance" for leg in mb["legs"]), tab)
+
+    def test_the_rebuild_button_is_gone(self):
+        staff = get_user_model().objects.create_user("boss", password="pw", is_staff=True)
+        self.client.force_login(staff)
+        self.assertNotContains(self.client.get(reverse("accumulator")), "Rebuild today")
+        self.assertEqual(self.client.post(reverse("accumulator"), {"rebuild": "1"}).status_code, 200)

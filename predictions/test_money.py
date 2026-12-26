@@ -132,6 +132,30 @@ class OnePriceTests(MoneyBase):
         self.assertFalse(money.beats_tax(50, 2.21))
 
 
+class DrawNoBetTests(MoneyBase):
+    """A draw hands the stake back, so it must not count as a win."""
+
+    def test_the_draw_lowers_the_return(self):
+        self.assertTrue(money.beats_tax(60, 1.85))                 # 1.11 if a draw were impossible
+        self.assertFalse(money.beats_tax(60, 1.85, draw=28))       # 0.72 x 1.11 + 0.28 = 1.079
+        self.assertFalse(money.beats_tax(60, 3.00, draw=None))     # draw unknown: claim nothing
+        lowest = money.lowest_odds(60, 28)
+        self.assertEqual(lowest, 1.92)
+        self.assertTrue(money.beats_tax(60, lowest, draw=28))
+        self.assertFalse(money.beats_tax(60, lowest - 0.01, draw=28))
+
+    def test_site_marks_it_below_the_tax_line(self):
+        m = self.match(43, None)
+        Match.objects.filter(pk=m.pk).update(market_odds={"odds": {"dnb_home": 1.85}})
+        Prediction.objects.filter(match=m).update(markets={
+            "match_result": {"prob_home": 43, "prob_draw": 28, "prob_away": 29}, "draw_no_bet": {"prob_home": 60}})
+        for _ in range(2):                                          # chosen, then read back
+            row = money.picks_for(timezone.localdate())[0]
+            self.assertEqual((row["market_type"], row["real"], row["beats_tax"], row["lowest"]),
+                             ("draw_no_bet", True, False, 1.92))
+        self.assertContains(self.client.get("/"), "Below tax line")
+
+
 class NoStatisticsTests(MoneyBase):
     def test_win_record_is_gone_everywhere(self):
         self.match(50, 2.40, hours=-20, status="finished", home_score=1, away_score=0)

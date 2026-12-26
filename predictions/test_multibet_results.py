@@ -86,7 +86,7 @@ class PreviousDayResultsTests(TestCase):
         self.assertEqual(response.status_code, 200)
         multibets = response.context["multibets"]
         n = len(multibets)
-        self.assertEqual(n, 1)
+        self.assertTrue(1 <= n <= 6)
         for mb in multibets:
             self.assertTrue(1.8 <= mb["combined_odds"] <= 2.5)
             self.assertIn(mb["status"], ("won", "lost"))
@@ -191,47 +191,3 @@ class ConcurrentSaveTests(TestCase):
         built = [{"number": 1, "combined_odds": 4.2, "combined_probability": 20.0, "legs": []}]
         with mock.patch.object(Multibet.objects, "create", side_effect=IntegrityError("duplicate")):
             self.assertFalse(mbs._save(timezone.localdate(), "goals", built, "live"))
-
-
-class RebuildTodayTests(TestCase):
-    """Admin button: replace today's old-rule multibets, unless already in play."""
-
-    def setUp(self):
-        from .test_accumulator_view import AccumulatorViewTests
-        AccumulatorViewTests.setUp(self)
-        self.today = timezone.localdate()
-        # a stale snapshot: one multibet with one old short leg
-        match = Match.objects.first()
-        old = Multibet.objects.create(day=self.today, tab="double", number=1,
-                                      combined_odds=decimal.Decimal("4.30"),
-                                      combined_probability=decimal.Decimal("20.0"), source="live")
-        from .models import MultibetLeg
-        MultibetLeg.objects.create(multibet=old, match=match, market_type="match_result",
-                                   label="Home Win", probability=55, odds=decimal.Decimal("1.80"),
-                                   odds_source="market", position=0)
-
-    def _old_leg_present(self):
-        return Multibet.objects.filter(day=self.today, tab="double", combined_odds="4.30").exists()
-
-    def test_staff_post_replaces_todays_multibets_with_current_rules(self):
-        self.assertTrue(self._old_leg_present())
-        staff = get_user_model().objects.create_user("boss", password="pw", is_staff=True)
-        self.client.force_login(staff)
-        response = self.client.post(reverse("accumulator"), {"rebuild": "1"})
-        self.assertEqual(response.status_code, 302)
-        self.assertFalse(self._old_leg_present())
-        rows = Multibet.objects.filter(day=self.today, tab="double")
-        self.assertTrue(rows.exists())
-        for mb in rows:
-            self.assertLessEqual(mb.combined_odds, decimal.Decimal("2.5"))
-
-    def test_non_staff_post_changes_nothing(self):
-        with mock.patch.object(mbs, "rebuild_today") as rebuild:
-            response = self.client.post(reverse("accumulator"), {"rebuild": "1"})
-        rebuild.assert_not_called()
-        self.assertEqual(response.status_code, 200)   # just renders the page
-
-    def test_a_slip_already_in_play_cannot_be_swapped(self):
-        Match.objects.filter(multibet_legs__isnull=False).update(kickoff=timezone.now() - timedelta(hours=1))
-        mbs.rebuild_today()
-        self.assertTrue(self._old_leg_present())

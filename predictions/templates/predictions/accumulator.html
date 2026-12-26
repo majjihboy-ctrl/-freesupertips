@@ -10,16 +10,6 @@
 <h1 class="page-title">
     Multibets
 </h1>
-{% if is_admin and is_today %}
-<form method="post" style="margin:.4rem 0 .8rem;">
-    {% csrf_token %}
-    <button type="submit" name="rebuild" value="1" class="btn-copy-selections"
-            onclick="return confirm('Rebuild today for every tab with the current rules? Matches that already kicked off are dropped.');">
-        <span>Rebuild today with current rules</span>
-    </button>
-</form>
-{% endif %}
-
 <div class="day-tabs-wrap">
     <div class="day-tabs" role="tablist" aria-label="Multibet type">
         {% for tab in tabs %}
@@ -87,60 +77,14 @@
     <h2>Results, last {{ record.days }} days</h2>
     {% if record.rows %}
     <dl class="mn-nums"><div><dt>Won</dt><dd class="tabular-nums">{{ record.won }}</dd></div><div><dt>Lost</dt><dd class="tabular-nums">{{ record.lost }}</dd></div><div><dt>Profit, 1 unit each</dt><dd class="tabular-nums {% if record.profit < 0 %}is-down{% else %}is-up{% endif %}">{% if record.profit > 0 %}+{% endif %}{{ record.profit|floatformat:2 }}</dd></div></dl>
-    <ul>{% for r in record.rows %}<li><span>{{ r.day|date:"D j M" }} · {{ r.label }}</span><span class="tabular-nums">{{ r.odds|odds2 }}</span><b class="{% if r.status == 'lost' %}is-down{% elif r.status == 'won' %}is-up{% endif %}">{% if r.status == "won" %}Won{% elif r.status == "lost" %}Lost{% else %}Stake back{% endif %}</b></li>{% endfor %}</ul>
+    <ul>{% for r in record.rows|slice:":12" %}<li><span>{{ r.day|date:"D j M" }} · {{ r.label }}</span><span class="tabular-nums">{{ r.odds|odds2 }}</span><b class="{% if r.status == 'lost' %}is-down{% elif r.status == 'won' %}is-up{% endif %}">{% if r.status == "won" %}Won{% elif r.status == "lost" %}Lost{% else %}Stake back{% endif %}</b></li>{% endfor %}</ul>
+    {% if record.rows|length > 12 %}<details><summary>Show all {{ record.rows|length }} results</summary><ul>{% for r in record.rows|slice:"12:" %}<li><span>{{ r.day|date:"D j M" }} · {{ r.label }}</span><span class="tabular-nums">{{ r.odds|odds2 }}</span><b class="{% if r.status == 'lost' %}is-down{% elif r.status == 'won' %}is-up{% endif %}">{% if r.status == "won" %}Won{% elif r.status == "lost" %}Lost{% else %}Stake back{% endif %}</b></li>{% endfor %}</ul></details>{% endif %}
     {% else %}<p>No finished slips yet. Every one will be listed here, won or lost.</p>{% endif %}
     <p>Before tax. Past results do not promise future ones.</p>
 </section>
 {% endblock %}
 
 {% block extra_js %}
-<script>
-(function () {
-    var buttons = document.querySelectorAll('.btn-copy-selections');
-    if (!buttons.length) return;
-
-    function flash(btn) {
-        var label = btn.querySelector('span');
-        var original = label.textContent;
-        label.textContent = 'Copied!';
-        btn.classList.add('is-copied');
-        setTimeout(function () {
-            label.textContent = original;
-            btn.classList.remove('is-copied');
-        }, 1800);
-    }
-
-    function fallbackCopy(btn, text) {
-        var ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.left = '-9999px';
-        document.body.appendChild(ta);
-        ta.select();
-        try {
-            document.execCommand('copy');
-            flash(btn);
-        } catch (e) {}
-        document.body.removeChild(ta);
-    }
-
-    buttons.forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            var text = (btn.getAttribute('data-text') || '').replace(/&#10;/g, '\n');
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(text).then(function () {
-                    flash(btn);
-                }).catch(function () {
-                    fallbackCopy(btn, text);
-                });
-            } else {
-                fallbackCopy(btn, text);
-            }
-        });
-    });
-})();
-</script>
-
 {% if is_admin and is_today and multibets %}
 <script>
 (function () {

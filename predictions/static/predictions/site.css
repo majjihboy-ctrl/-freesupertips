@@ -1047,3 +1047,4 @@ a.ml-row:hover{background:#162033}
 .ml-pick-what small{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#a3b2c5;font-size:13px}
 .ml-pick .mn-flag,.ml-tip .mn-flag{font-style:normal}
 .ml-tip .mn-flag{margin-left:auto}
+.mb-record summary{padding:12px 0;color:#6ee7b7;font-size:14px;font-weight:700;cursor:pointer}
