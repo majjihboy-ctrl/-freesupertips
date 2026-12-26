@@ -1048,3 +1048,4 @@ a.ml-row:hover{background:#162033}
 .ml-pick .mn-flag,.ml-tip .mn-flag{font-style:normal}
 .ml-tip .mn-flag{margin-left:auto}
 .mb-record summary{padding:12px 0;color:#6ee7b7;font-size:14px;font-weight:700;cursor:pointer}
+.auth-box .errorlist{margin:0 0 14px;padding:10px 12px;border-radius:10px;background:#451a1a;color:#fca5a5;list-style:none}

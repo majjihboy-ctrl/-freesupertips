@@ -1,8 +1,9 @@
 """Blocked accounts stay blocked, and a VIP code works once."""
 import re
+import smtplib
 import threading
 from datetime import timedelta
-from unittest import skipUnless
+from unittest import mock, skipUnless
 
 from django.contrib.auth.models import User
 from django.contrib.auth.tokens import default_token_generator
@@ -54,6 +55,41 @@ class BlockedAccountTests(TestCase):
         for name in ("a", "b"):
             User.objects.create_user(name, "same@example.com", "Sup3r-pass", is_active=False)
         self.assertEqual(self._resend("same@example.com").status_code, 302)
+
+
+class EmailDownTests(TestCase):
+    """The mail server refuses our login or cannot be reached."""
+    FORM = {"username": "newfan", "email": "newfan@example.com", "password1": "Sup3r-pass", "password2": "Sup3r-pass"}
+
+    def setUp(self):
+        cache.clear()
+        logger = mock.patch("predictions.views.logger")
+        self.logger = logger.start()
+        self.addCleanup(logger.stop)
+
+    def _down(self, error):
+        return mock.patch("predictions.views.send_mail", side_effect=error)
+
+    def test_signup_explains_and_can_be_repeated(self):
+        for error in (smtplib.SMTPAuthenticationError(535, b"no"), TimeoutError()):
+            with self._down(error):
+                response = self.client.post(reverse("register"), self.FORM)
+            self.assertContains(response, "send the confirmation email", status_code=503)
+            self.assertFalse(User.objects.exists())
+        self.assertEqual(self.logger.exception.call_count, 2)
+        self.assertRedirects(self.client.post(reverse("register"), self.FORM), reverse("check_email"))
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_resend_says_it_failed(self):
+        User.objects.create_user("p", "p@example.com", "Sup3r-pass", is_active=False)
+        with self._down(smtplib.SMTPAuthenticationError(535, b"no")):
+            response = self.client.post(reverse("resend_verification"), {"email": "p@example.com"}, follow=True)
+        self.assertContains(response, "send the email. Please try again later")
+        self.assertNotContains(response, "a new link has been sent")
+
+    def test_opening_the_form_does_not_use_up_attempts(self):
+        for _ in range(8):
+            self.assertEqual(self.client.get(reverse("register")).status_code, 200)
 
 
 @skipUnless(connection.vendor == "postgresql", "needs a database with real concurrent writes")

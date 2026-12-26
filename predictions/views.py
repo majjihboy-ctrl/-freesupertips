@@ -2,6 +2,7 @@ from urllib.parse import quote
 import re
 import random
 from collections import Counter
+from smtplib import SMTPException
 
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
@@ -992,7 +993,11 @@ def _send_verification_email(request, user):
     )
 
 
-@ratelimit(key="ip", rate="5/h", block=True)
+# What a mail server that is down, slow or refuses our login raises.
+_EMAIL_ERRORS = (SMTPException, OSError)
+
+
+@ratelimit(key="ip", rate="5/h", method="POST", block=True)
 def register(request):
     if request.method == "POST":
         form = CustomUserCreationForm(request.POST)
@@ -1003,8 +1008,17 @@ def register(request):
             # this alone blocks a bot/spam signup from doing anything on
             # the site until a real inbox has confirmed the address.
             user.is_active = False
-            user.save()
-            _send_verification_email(request, user)
+            try:
+                # Together or not at all: an account whose email never went out
+                # would only block the username and address for a second try.
+                with transaction.atomic():
+                    user.save()
+                    _send_verification_email(request, user)
+            except _EMAIL_ERRORS:
+                logger.exception("Sign-up undone: the confirmation email could not be sent")
+                form.add_error(None, "We couldn't send the confirmation email, so your account was "
+                                     "not created. Please try again later.")
+                return render(request, "predictions/register.html", {"form": form}, status=503)
             return redirect("check_email")
     else:
         form = CustomUserCreationForm()
@@ -1044,14 +1058,19 @@ def verify_email(request, uidb64, token):
     return redirect("resend_verification")
 
 
-@ratelimit(key="ip", rate="5/h", block=True)
+@ratelimit(key="ip", rate="5/h", method="POST", block=True)
 def resend_verification(request):
     if request.method == "POST":
         email = request.POST.get("email", "").strip()
         # The reply is the same either way: don't reveal whether the address
         # is registered.
-        for user in _awaiting_verification().filter(email__iexact=email) if email else ():
-            _send_verification_email(request, user)
+        try:
+            for user in _awaiting_verification().filter(email__iexact=email) if email else ():
+                _send_verification_email(request, user)
+        except _EMAIL_ERRORS:
+            logger.exception("The confirmation email could not be sent again")
+            messages.error(request, "We couldn't send the email. Please try again later.")
+            return redirect("resend_verification")
         messages.success(
             request,
             "If that email is awaiting confirmation, a new link has been sent.",
