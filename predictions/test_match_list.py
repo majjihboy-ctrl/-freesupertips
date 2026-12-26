@@ -83,3 +83,16 @@ class ListPageTests(MoneyBase):
         from django.core.cache import cache
         cache.clear()
         self.assertEqual(self.client.get("/").context["day_pick"]["match"].pk, first)
+
+    def test_pick_below_the_tax_line_is_marked_and_shows_its_chance(self):
+        self.match(50, 2.05)                                    # 0.50 x 2.05 is under 1.108
+        self.assertContains(self.client.get("/"), "50% chance")
+        for url in ("/", "/football-tips/money-picks/"):
+            self.assertContains(self.client.get(url), "Below tax line", count=1)
+
+    def test_pick_that_beats_the_tax_has_no_warning(self):
+        self.match(50, 2.40)
+        for url in ("/", "/football-tips/money-picks/"):
+            page = self.client.get(url)
+            self.assertTrue(page.context["money_picks"])
+            self.assertNotContains(page, "Below tax line")

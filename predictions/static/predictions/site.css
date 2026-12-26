@@ -1043,3 +1043,7 @@ a.ml-row:hover{background:#162033}
 .mb-record p{color:#a3b2c5;font-size:13px}
 .mb-record .is-up{color:#6ee7b7}
 .mb-record .is-down{color:#fca5a5}
+.ml-pick-what{display:grid;gap:6px;min-width:0}
+.ml-pick-what small{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#a3b2c5;font-size:13px}
+.ml-pick .mn-flag,.ml-tip .mn-flag{font-style:normal}
+.ml-tip .mn-flag{margin-left:auto}
